@@ -1,0 +1,150 @@
+{
+  "projectType": "saas",
+  "projectName": "iMirly",
+  "projectDescription": "A modern service marketplace platform connecting service providers and clients with real-time chat, smart budgeting, secure payments, and mutual ratings.",
+  "theme": "almond",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Android App",
+            "pages": [
+              "android/overview",
+              "android/installation",
+              "android/authentication",
+              "android/service-catalog",
+              "android/real-time-chat",
+              "android/contracts-payments"
+            ]
+          },
+          {
+            "group": "Backend API",
+            "pages": [
+              "backend/overview",
+              "backend/hexagonal-architecture",
+              "backend/setup",
+              "backend/database",
+              "backend/security"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/real-time-messaging",
+              "features/budget-negotiation",
+              "features/virtual-wallet",
+              "features/task-management",
+              "features/rating-system"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/register",
+              "api/auth/login"
+            ]
+          },
+          {
+            "group": "User Management",
+            "pages": [
+              "api/users/get-profile",
+              "api/users/edit-profile",
+              "api/users/change-password",
+              "api/users/wallet"
+            ]
+          },
+          {
+            "group": "Service Catalog",
+            "pages": [
+              "api/catalog/categories",
+              "api/catalog/list-services",
+              "api/catalog/service-details",
+              "api/catalog/search",
+              "api/catalog/favorites"
+            ]
+          },
+          {
+            "group": "Service Listings",
+            "pages": [
+              "api/listings/create",
+              "api/listings/update",
+              "api/listings/delete",
+              "api/listings/my-listings"
+            ]
+          },
+          {
+            "group": "Contracting",
+            "pages": [
+              "api/contracts/create-request",
+              "api/contracts/change-status",
+              "api/contracts/my-requests",
+              "api/contracts/received-requests",
+              "api/contracts/payment"
+            ]
+          },
+          {
+            "group": "Messaging",
+            "pages": [
+              "api/messages/send",
+              "api/messages/conversation",
+              "api/messages/delete"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Real-time chat with dynamic budget bubbles",
+    "Smart budget negotiation system",
+    "Integrated virtual wallet with secure fund retention",
+    "Dynamic task manager with approval workflow",
+    "Bidirectional 5-star rating system",
+    "JWT-based authentication and security",
+    "Hexagonal architecture with clean separation",
+    "Android native app with Jetpack Compose"
+  ],
+  "publicApiSurface": [
+    "POST /api/v1/auth/register",
+    "POST /api/v1/auth/login",
+    "GET /api/v1/users/profile",
+    "PUT /api/v1/users/profile",
+    "POST /api/v1/users/change-password",
+    "GET /api/v1/users/saldo",
+    "GET /api/v1/catalog/categorias",
+    "GET /api/v1/anuncios/subcategoria/{id}",
+    "GET /api/v1/anuncios/{id}",
+    "GET /api/v1/anuncios/mis-anuncios",
+    "GET /api/v1/anuncios/search",
+    "POST /api/v1/anuncios",
+    "PUT /api/v1/anuncios/{id}",
+    "DELETE /api/v1/anuncios/{id}",
+    "POST /api/v1/solicitudes",
+    "PATCH /api/v1/solicitudes/{id}/estado",
+    "GET /api/v1/solicitudes/cliente",
+    "GET /api/v1/solicitudes/proveedor",
+    "POST /api/v1/solicitudes/{id}/pagar",
+    "DELETE /api/v1/solicitudes/{id}",
+    "POST /api/v1/mensajes",
+    "GET /api/v1/mensajes/conversacion/{id}",
+    "DELETE /api/v1/mensajes/conversacion/{id}"
+  ]
+}
