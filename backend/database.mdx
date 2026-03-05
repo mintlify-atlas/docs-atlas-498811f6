@@ -1,0 +1,571 @@
+---
+title: Database
+description: PostgreSQL database schema and JPA configuration
+---
+
+## Database Configuration
+
+From `application.properties:2-6`:
+
+```properties
+spring.datasource.url=jdbc:postgresql://localhost:5432/imirly_db
+spring.datasource.username=user_imirly
+spring.datasource.password=password_imirly
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+```
+
+<Note>
+  `spring.jpa.show-sql=true` logs all SQL queries to the console, useful for debugging.
+</Note>
+
+## Schema Management
+
+The application uses **Hibernate's auto-DDL** feature:
+
+| Mode | Behavior |
+|------|----------|
+| `create` | Drops and recreates tables on startup |
+| `create-drop` | Creates tables on startup, drops on shutdown |
+| `update` | Updates schema to match entities (adds columns, never deletes) |
+| `validate` | Validates schema matches entities (recommended for production) |
+| `none` | No schema management |
+
+<Warning>
+  **Production**: Always use `validate` or `none` and manage schema with migration tools like Flyway or Liquibase.
+</Warning>
+
+## Entity-to-Table Mapping
+
+### Users Table
+
+From `UserEntity.java:9-47`:
+
+<CodeGroup>
+
+```java UserEntity.java (JPA Entity)
+@Entity
+@Table(name = "usuarios")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+public class UserEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    private String nombre;
+    private String email;
+
+    @Column(name = "password_hash")
+    private String passwordHash;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_usuario")
+    private UserType tipo;
+
+    @Column(name = "documento_identidad")
+    private String documentoIdentidad;
+
+    private boolean verificado;
+
+    @Column(name = "fecha_registro")
+    private LocalDateTime fechaRegistro;
+
+    @Column(name = "saldo", columnDefinition = "DECIMAL(10,2) DEFAULT 0.0")
+    private Double saldo;
+
+    @Column(name = "puntuacion_total", columnDefinition = "DOUBLE PRECISION DEFAULT 0.0")
+    private Double puntuacionTotal = 0.0;
+
+    @Column(name = "numero_valoraciones", columnDefinition = "INTEGER DEFAULT 0")
+    private Integer numeroValoraciones = 0;
+}
+```
+
+```sql Generated SQL Schema
+CREATE TABLE usuarios (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre VARCHAR(255),
+    email VARCHAR(255) UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    tipo_usuario VARCHAR(50) NOT NULL,
+    documento_identidad VARCHAR(255),
+    verificado BOOLEAN DEFAULT FALSE,
+    fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    saldo DECIMAL(10,2) DEFAULT 0.0,
+    puntuacion_total DOUBLE PRECISION DEFAULT 0.0,
+    numero_valoraciones INTEGER DEFAULT 0
+);
+
+CREATE INDEX idx_usuarios_email ON usuarios(email);
+```
+
+</CodeGroup>
+
+### Enum Mapping
+
+The `UserType` enum is stored as a string in the database:
+
+```java
+@Enumerated(EnumType.STRING)
+@Column(name = "tipo_usuario")
+private UserType tipo;
+```
+
+Possible values:
+- `PROFESIONAL` - Service provider
+- `CLIENTE` - Service consumer
+
+<Note>
+  Using `EnumType.STRING` instead of `EnumType.ORDINAL` makes the database more readable and resilient to enum reordering.
+</Note>
+
+## Repository Pattern
+
+### Spring Data JPA Repository
+
+From `SpringDataUserRepository.java:10-13`:
+
+```java
+package tfg.imirly.auth.infrastructure.output.persistence.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import tfg.imirly.auth.infrastructure.output.persistence.entity.UserEntity;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface SpringDataUserRepository extends JpaRepository<UserEntity, UUID> {
+    Optional<UserEntity> findByEmail(String email);
+    boolean existsByEmail(String email);
+}
+```
+
+<Tabs>
+  <Tab title="Generated SQL">
+    Spring Data JPA automatically generates SQL queries:
+
+    ```sql
+    -- findByEmail
+    SELECT * FROM usuarios WHERE email = ?;
+
+    -- existsByEmail
+    SELECT EXISTS(SELECT 1 FROM usuarios WHERE email = ?);
+
+    -- save (inherited from JpaRepository)
+    INSERT INTO usuarios (...) VALUES (...);
+    -- or UPDATE if entity already exists
+
+    -- findById (inherited)
+    SELECT * FROM usuarios WHERE id = ?;
+    ```
+  </Tab>
+  <Tab title="Custom Queries">
+    Add custom queries with `@Query` annotation:
+
+    ```java
+    @Query("SELECT u FROM UserEntity u WHERE u.tipo = :tipo AND u.verificado = true")
+    List<UserEntity> findVerifiedUsersByType(@Param("tipo") UserType tipo);
+
+    @Query(value = "SELECT * FROM usuarios WHERE saldo > ?1", nativeQuery = true)
+    List<UserEntity> findUsersWithSaldoGreaterThan(Double minSaldo);
+    ```
+  </Tab>
+</Tabs>
+
+### Repository Adapter
+
+The adapter translates between domain models and JPA entities:
+
+From `UserRepositoryAdapter.java:13-46`:
+
+```java
+@Repository
+@RequiredArgsConstructor
+public class UserRepositoryAdapter implements UserRepositoryPort {
+    
+    private final SpringDataUserRepository springDataRepository;
+    private final UserMapper userMapper;
+
+    @Override
+    public User save(User user) {
+        // 1. Domain → Entity
+        UserEntity entity = userMapper.toEntity(user);
+        // 2. Save to database
+        UserEntity savedEntity = springDataRepository.save(entity);
+        // 3. Entity → Domain
+        return userMapper.toDomain(savedEntity);
+    }
+
+    @Override
+    public Optional<User> findByEmail(String email) {
+        return springDataRepository.findByEmail(email)
+                .map(userMapper::toDomain);
+    }
+
+    @Override
+    public boolean existsByEmail(String email) {
+        return springDataRepository.existsByEmail(email);
+    }
+
+    @Override
+    public Optional<User> findById(UUID id) {
+        return springDataRepository.findById(id)
+                .map(userMapper::toDomain);
+    }
+}
+```
+
+## Domain Model vs Entity
+
+<Tabs>
+  <Tab title="Domain Model (Pure Java)">
+    From `User.java:8-91`:
+
+    ```java
+    @Getter
+    @Setter
+    public class User {
+        private UUID id;
+        private String nombre;
+        private String email;
+        private String passwordHash;
+        private UserType tipo;
+        private String documentoIdentidad;
+        private boolean verificado;
+        private LocalDateTime fechaRegistro;
+        private Double saldo;
+        private Double puntuacionTotal;
+        private Integer numeroValoraciones;
+
+        // Business logic in domain model
+        public void restarSaldo(Double cantidad) {
+            if (cantidad == null || cantidad <= 0) {
+                throw new IllegalArgumentException("La cantidad a restar debe ser mayor que cero.");
+            }
+            if (this.saldo == null)
+                this.saldo = 0.0;
+            this.saldo -= cantidad;
+        }
+
+        public void sumarSaldo(Double cantidad) {
+            if (cantidad == null || cantidad <= 0) {
+                throw new IllegalArgumentException("La cantidad a sumar debe ser mayor que cero.");
+            }
+            if (this.saldo == null)
+                this.saldo = 0.0;
+            this.saldo += cantidad;
+        }
+
+        public Double getValoracionMedia() {
+            if (numeroValoraciones == null || numeroValoraciones == 0)
+                return 0.0;
+            return Math.round((puntuacionTotal / numeroValoraciones) * 10.0) / 10.0;
+        }
+    }
+    ```
+
+    **No JPA annotations**, just pure business logic.
+  </Tab>
+  <Tab title="JPA Entity (Infrastructure)">
+    From `UserEntity.java:9-47`:
+
+    ```java
+    @Entity
+    @Table(name = "usuarios")
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public class UserEntity {
+        @Id
+        @GeneratedValue(strategy = GenerationType.UUID)
+        private UUID id;
+        
+        private String nombre;
+        private String email;
+        
+        @Column(name = "password_hash")
+        private String passwordHash;
+        
+        @Enumerated(EnumType.STRING)
+        @Column(name = "tipo_usuario")
+        private UserType tipo;
+        
+        @Column(name = "documento_identidad")
+        private String documentoIdentidad;
+        
+        private boolean verificado;
+        
+        @Column(name = "fecha_registro")
+        private LocalDateTime fechaRegistro;
+        
+        @Column(name = "saldo", columnDefinition = "DECIMAL(10,2) DEFAULT 0.0")
+        private Double saldo;
+        
+        @Column(name = "puntuacion_total", columnDefinition = "DOUBLE PRECISION DEFAULT 0.0")
+        private Double puntuacionTotal = 0.0;
+        
+        @Column(name = "numero_valoraciones", columnDefinition = "INTEGER DEFAULT 0")
+        private Integer numeroValoraciones = 0;
+    }
+    ```
+
+    **JPA annotations** for database mapping, **no business logic**.
+  </Tab>
+</Tabs>
+
+<Warning>
+  **Critical Separation**: Domain models contain business logic, entities are just data containers for persistence.
+</Warning>
+
+## Catalog Module Entities
+
+### Service Announcements
+
+From `AnuncioServicio.java:10-49`:
+
+```java
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+public class AnuncioServicio {
+    private UUID id;
+    private UUID proveedorId; // Reference to User
+    private UUID subcategoriaId; // Reference to subcategory
+    private String titulo;
+    private String descripcion;
+    private BigDecimal precioHora;
+    private String ubicacion;
+    private boolean activo;
+    private String nombreProfesional;
+    private Double valoracionProfesional;
+    private Integer numeroValoracionesProfesional;
+
+    // Constructor for new announcements
+    public AnuncioServicio(UUID proveedorId, UUID subcategoriaId, String titulo, 
+                          String descripcion, BigDecimal precioHora, String ubicacion) {
+        this.proveedorId = proveedorId;
+        this.subcategoriaId = subcategoriaId;
+        this.titulo = titulo;
+        this.descripcion = descripcion;
+        this.precioHora = precioHora;
+        this.ubicacion = ubicacion;
+        this.activo = true;
+        this.valoracionProfesional = 0.0;
+        this.numeroValoracionesProfesional = 0;
+    }
+
+    // Business logic
+    public void pausarAnuncio() {
+        this.activo = false;
+    }
+
+    public void reactivarAnuncio() {
+        this.activo = true;
+    }
+}
+```
+
+This creates a table like:
+
+```sql
+CREATE TABLE anuncios_servicio (
+    id UUID PRIMARY KEY,
+    proveedor_id UUID REFERENCES usuarios(id),
+    subcategoria_id UUID,
+    titulo VARCHAR(255) NOT NULL,
+    descripcion TEXT,
+    precio_hora DECIMAL(10,2) NOT NULL,
+    ubicacion VARCHAR(255),
+    activo BOOLEAN DEFAULT TRUE,
+    nombre_profesional VARCHAR(255),
+    valoracion_profesional DOUBLE PRECISION DEFAULT 0.0,
+    numero_valoraciones_profesional INTEGER DEFAULT 0
+);
+
+CREATE INDEX idx_anuncios_proveedor ON anuncios_servicio(proveedor_id);
+CREATE INDEX idx_anuncios_subcategoria ON anuncios_servicio(subcategoria_id);
+CREATE INDEX idx_anuncios_activo ON anuncios_servicio(activo);
+```
+
+## Database Queries in Action
+
+### User Registration
+
+From `LoginUserService.java:21-33`:
+
+```java
+@Override
+public String login(LoginUserCommand command) {
+    // This generates: SELECT * FROM usuarios WHERE email = ?
+    User user = userRepositoryPort.findByEmail(command.getEmail())
+            .orElseThrow(() -> new IllegalArgumentException("Credenciales inválidas"));
+
+    if (!passwordEncoderPort.matches(command.getRawPassword(), user.getPasswordHash())) {
+        throw new IllegalArgumentException("Credenciales inválidas");
+    }
+
+    return tokenProviderPort.generateToken(user);
+}
+```
+
+Generated SQL:
+```sql
+SELECT id, nombre, email, password_hash, tipo_usuario, documento_identidad, 
+       verificado, fecha_registro, saldo, puntuacion_total, numero_valoraciones
+FROM usuarios 
+WHERE email = 'user@example.com';
+```
+
+## Transaction Management
+
+Spring automatically manages transactions for `@Service` classes:
+
+```java
+@Service
+@Transactional // All methods run in a transaction
+public class ManageAnuncioService implements ManageAnuncioUseCase {
+    
+    @Override
+    public AnuncioServicio publicarAnuncio(CreateAnuncioCommand command) {
+        // This entire method runs in a single transaction
+        User user = userRepositoryPort.findById(command.getProveedorId())
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+        
+        AnuncioServicio anuncio = new AnuncioServicio(...);
+        return anuncioRepositoryPort.save(anuncio);
+        
+        // If any exception occurs, the transaction is rolled back
+    }
+}
+```
+
+<Note>
+  Add `@Transactional` to methods that need atomicity. By default, Spring rolls back on `RuntimeException`.
+</Note>
+
+## Connection Pooling
+
+Spring Boot uses **HikariCP** by default (the fastest connection pool):
+
+```properties
+# Optional: Configure connection pool
+spring.datasource.hikari.maximum-pool-size=10
+spring.datasource.hikari.minimum-idle=5
+spring.datasource.hikari.connection-timeout=30000
+spring.datasource.hikari.idle-timeout=600000
+spring.datasource.hikari.max-lifetime=1800000
+```
+
+## Database Migrations (Future)
+
+For production, consider using **Flyway** or **Liquibase**:
+
+<Tabs>
+  <Tab title="Flyway">
+    Add to `pom.xml`:
+    ```xml
+    <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-core</artifactId>
+    </dependency>
+    ```
+
+    Create migration files in `src/main/resources/db/migration/`:
+    ```sql
+    -- V1__create_usuarios_table.sql
+    CREATE TABLE usuarios (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        nombre VARCHAR(255),
+        email VARCHAR(255) UNIQUE NOT NULL,
+        ...
+    );
+    ```
+  </Tab>
+  <Tab title="Liquibase">
+    Add to `pom.xml`:
+    ```xml
+    <dependency>
+        <groupId>org.liquibase</groupId>
+        <artifactId>liquibase-core</artifactId>
+    </dependency>
+    ```
+
+    Create `src/main/resources/db/changelog/db.changelog-master.yaml`:
+    ```yaml
+    databaseChangeLog:
+      - changeSet:
+          id: 1
+          author: developer
+          changes:
+            - createTable:
+                tableName: usuarios
+                columns:
+                  - column:
+                      name: id
+                      type: uuid
+                      constraints:
+                        primaryKey: true
+    ```
+  </Tab>
+</Tabs>
+
+## Useful JPA Annotations
+
+| Annotation | Purpose | Example |
+|------------|---------|----------|
+| `@Entity` | Marks a class as a JPA entity | `@Entity` |
+| `@Table` | Specifies table name | `@Table(name = "usuarios")` |
+| `@Id` | Primary key | `@Id` |
+| `@GeneratedValue` | Auto-generate ID | `@GeneratedValue(strategy = GenerationType.UUID)` |
+| `@Column` | Column mapping | `@Column(name = "password_hash")` |
+| `@Enumerated` | Enum storage strategy | `@Enumerated(EnumType.STRING)` |
+| `@Temporal` | Date/time mapping | `@Temporal(TemporalType.TIMESTAMP)` |
+| `@ManyToOne` | Many-to-one relationship | `@ManyToOne` |
+| `@OneToMany` | One-to-many relationship | `@OneToMany(mappedBy = "user")` |
+
+## SQL Logging
+
+View generated SQL queries:
+
+```properties
+# Show SQL
+spring.jpa.show-sql=true
+
+# Format SQL for readability
+spring.jpa.properties.hibernate.format_sql=true
+
+# Show bind parameters
+logging.level.org.hibernate.type.descriptor.sql.BasicBinder=TRACE
+```
+
+Output:
+```sql
+Hibernate: 
+    select
+        u1_0.id,
+        u1_0.nombre,
+        u1_0.email,
+        u1_0.password_hash,
+        ...
+    from
+        usuarios u1_0 
+    where
+        u1_0.email=?
+Binding parameter [1] as [VARCHAR] - [user@example.com]
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Security" icon="shield" href="/backend/security">
+    Learn about authentication and JWT
+  </Card>
+  <Card title="Hexagonal Architecture" icon="diagram-project" href="/backend/hexagonal-architecture">
+    Understand the repository pattern
+  </Card>
+</CardGroup>

@@ -1,0 +1,212 @@
+---
+title: "Service Management"
+description: "Create, update, retrieve, and delete service listings"
+---
+
+## Get Service by ID
+
+<CodeGroup>
+```bash Request
+curl -X GET https://api.imirly.com/api/v1/anuncios/{id} \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Success Response
+{
+  "id": "990e8400-e29b-41d4-a716-446655440020",
+  "proveedorId": "aa0e8400-e29b-41d4-a716-446655440030",
+  "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+  "titulo": "Fontanero profesional - Reparaciones urgentes",
+  "descripcion": "Servicio de fontanería 24/7. Reparaciones, instalaciones y mantenimiento.",
+  "precioHora": 35.50,
+  "ubicacion": "Madrid, España",
+  "activo": true,
+  "nombreProfesional": "Juan Pérez",
+  "valoracionProfesional": 4.8,
+  "numeroValoracionesProfesional": 127
+}
+```
+
+```json Error Response
+"Anuncio not found"
+```
+</CodeGroup>
+
+Retrieves detailed information about a specific service listing.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The UUID of the service listing
+</ParamField>
+
+### Response
+
+Returns a single service object or a 404 error if not found.
+
+---
+
+## Create Service
+
+<CodeGroup>
+```bash Request
+curl -X POST https://api.imirly.com/api/v1/anuncios \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+    "titulo": "Fontanero profesional - Reparaciones urgentes",
+    "descripcion": "Servicio de fontanería 24/7. Reparaciones, instalaciones y mantenimiento.",
+    "precioHora": 35.50,
+    "ubicacion": "Madrid, España"
+  }'
+```
+
+```json Response
+{
+  "id": "990e8400-e29b-41d4-a716-446655440020",
+  "proveedorId": "aa0e8400-e29b-41d4-a716-446655440030",
+  "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+  "titulo": "Fontanero profesional - Reparaciones urgentes",
+  "descripcion": "Servicio de fontanería 24/7. Reparaciones, instalaciones y mantenimiento.",
+  "precioHora": 35.50,
+  "ubicacion": "Madrid, España",
+  "activo": true,
+  "nombreProfesional": "Juan Pérez",
+  "valoracionProfesional": 0.0,
+  "numeroValoracionesProfesional": 0
+}
+```
+</CodeGroup>
+
+Creates a new service listing. The provider ID is automatically extracted from the JWT token.
+
+### Request Body
+
+<ParamField body="subcategoriaId" type="string" required>
+  UUID of the subcategory this service belongs to
+</ParamField>
+
+<ParamField body="titulo" type="string" required>
+  Service listing title
+</ParamField>
+
+<ParamField body="descripcion" type="string" required>
+  Detailed description of the service
+</ParamField>
+
+<ParamField body="precioHora" type="number" required>
+  Hourly rate for the service (decimal format)
+</ParamField>
+
+<ParamField body="ubicacion" type="string" required>
+  Geographic location where the service is offered
+</ParamField>
+
+### Response
+
+Returns the created service object with HTTP status 201 (Created). New listings are created with `activo: true` by default and initial rating of 0.0.
+
+---
+
+## Update Service
+
+<CodeGroup>
+```bash Request
+curl -X PUT https://api.imirly.com/api/v1/anuncios/{id} \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "titulo": "Fontanero profesional - Actualizado",
+    "descripcion": "Servicio de fontanería actualizado",
+    "precioHora": 40.00,
+    "ubicacion": "Madrid Centro, España",
+    "activo": true
+  }'
+```
+
+```json Success Response
+{
+  "id": "990e8400-e29b-41d4-a716-446655440020",
+  "proveedorId": "aa0e8400-e29b-41d4-a716-446655440030",
+  "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+  "titulo": "Fontanero profesional - Actualizado",
+  "descripcion": "Servicio de fontanería actualizado",
+  "precioHora": 40.00,
+  "ubicacion": "Madrid Centro, España",
+  "activo": true,
+  "nombreProfesional": "Juan Pérez",
+  "valoracionProfesional": 4.8,
+  "numeroValoracionesProfesional": 127
+}
+```
+
+```json Forbidden Response
+"You are not authorized to modify this listing"
+```
+</CodeGroup>
+
+Updates an existing service listing. Only the owner can update their listings.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The UUID of the service listing to update
+</ParamField>
+
+### Request Body
+
+<ParamField body="titulo" type="string">
+  Updated service title
+</ParamField>
+
+<ParamField body="descripcion" type="string">
+  Updated service description
+</ParamField>
+
+<ParamField body="precioHora" type="number">
+  Updated hourly rate
+</ParamField>
+
+<ParamField body="ubicacion" type="string">
+  Updated location
+</ParamField>
+
+<ParamField body="activo" type="boolean">
+  Whether the listing should be active (visible) or paused
+</ParamField>
+
+### Authorization
+
+The endpoint verifies that the authenticated user is the owner of the listing. Returns 403 Forbidden if the user is not authorized.
+
+---
+
+## Delete Service
+
+<CodeGroup>
+```bash Request
+curl -X DELETE https://api.imirly.com/api/v1/anuncios/{id} \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Success Response
+"Anuncio eliminado correctamente"
+```
+
+```json Forbidden Response
+"You are not authorized to delete this listing"
+```
+</CodeGroup>
+
+Permanently deletes a service listing. Only the owner can delete their listings.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The UUID of the service listing to delete
+</ParamField>
+
+### Authorization
+
+The endpoint verifies that the authenticated user is the owner of the listing. Returns 403 Forbidden if the user is not authorized.

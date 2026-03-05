@@ -1,0 +1,124 @@
+---
+title: "List Services"
+description: "Retrieve service listings by subcategory or provider"
+---
+
+## Get Services by Subcategory
+
+<CodeGroup>
+```bash Request
+curl -X GET https://api.imirly.com/api/v1/anuncios/subcategoria/{subcategoriaId} \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Response
+[
+  {
+    "id": "990e8400-e29b-41d4-a716-446655440020",
+    "proveedorId": "aa0e8400-e29b-41d4-a716-446655440030",
+    "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+    "titulo": "Fontanero profesional - Reparaciones urgentes",
+    "descripcion": "Servicio de fontanería 24/7. Reparaciones, instalaciones y mantenimiento.",
+    "precioHora": 35.50,
+    "ubicacion": "Madrid, España",
+    "activo": true,
+    "nombreProfesional": "Juan Pérez",
+    "valoracionProfesional": 4.8,
+    "numeroValoracionesProfesional": 127
+  }
+]
+```
+</CodeGroup>
+
+Retrieves all active service listings for a specific subcategory.
+
+### Path Parameters
+
+<ParamField path="subcategoriaId" type="string" required>
+  The UUID of the subcategory to filter by
+</ParamField>
+
+### Response Fields
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for the service listing (UUID format)
+</ResponseField>
+
+<ResponseField name="proveedorId" type="string" required>
+  UUID of the service provider (user)
+</ResponseField>
+
+<ResponseField name="subcategoriaId" type="string" required>
+  UUID of the subcategory this service belongs to
+</ResponseField>
+
+<ResponseField name="titulo" type="string" required>
+  Service listing title
+</ResponseField>
+
+<ResponseField name="descripcion" type="string" required>
+  Detailed description of the service offered
+</ResponseField>
+
+<ResponseField name="precioHora" type="number" required>
+  Hourly rate for the service (decimal format)
+</ResponseField>
+
+<ResponseField name="ubicacion" type="string" required>
+  Geographic location where the service is offered
+</ResponseField>
+
+<ResponseField name="activo" type="boolean" required>
+  Whether the listing is currently active and visible
+</ResponseField>
+
+<ResponseField name="nombreProfesional" type="string">
+  Display name of the service provider
+</ResponseField>
+
+<ResponseField name="valoracionProfesional" type="number">
+  Average rating of the provider (0.0 to 5.0)
+</ResponseField>
+
+<ResponseField name="numeroValoracionesProfesional" type="integer">
+  Total number of reviews received
+</ResponseField>
+
+---
+
+## Get My Services
+
+<CodeGroup>
+```bash Request
+curl -X GET https://api.imirly.com/api/v1/anuncios/mis-anuncios \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Response
+[
+  {
+    "id": "990e8400-e29b-41d4-a716-446655440020",
+    "proveedorId": "aa0e8400-e29b-41d4-a716-446655440030",
+    "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+    "titulo": "Fontanero profesional - Reparaciones urgentes",
+    "descripcion": "Servicio de fontanería 24/7.",
+    "precioHora": 35.50,
+    "ubicacion": "Madrid, España",
+    "activo": true,
+    "nombreProfesional": "Juan Pérez",
+    "valoracionProfesional": 4.8,
+    "numeroValoracionesProfesional": 127
+  }
+]
+```
+</CodeGroup>
+
+Retrieves all service listings created by the authenticated user. The user ID is automatically extracted from the JWT token.
+
+### Authentication
+
+This endpoint requires authentication. The user's email is extracted from the JWT token and used to identify their listings.
+
+### Response
+
+Returns an array of service listings with the same structure as the subcategory listing endpoint.

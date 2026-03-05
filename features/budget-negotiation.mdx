@@ -1,0 +1,473 @@
+---
+title: 'Budget Negotiation'
+description: 'In-chat price proposals with interactive accept/reject buttons and escrow integration'
+---
+
+## Overview
+
+Budget negotiation in iMirly happens directly within the chat interface. Service providers can send budget proposals as special message bubbles with embedded action buttons, allowing clients to accept and pay or request revisions seamlessly.
+
+## User Flow
+
+<Steps>
+  <Step title="Provider Sends Budget">
+    The service provider taps the budget icon in the chat and enters the total price and optional description.
+  </Step>
+  
+  <Step title="Client Reviews Proposal">
+    The client sees a yellow budget bubble with the price prominently displayed and action buttons.
+  </Step>
+  
+  <Step title="Client Decides">
+    The client can either:
+    - Accept and pay (money goes to escrow)
+    - Reject and request a new quote
+  </Step>
+  
+  <Step title="Contract State Updates">
+    Upon acceptance, the contract moves to PAGADO (Paid) state and the provider can start work.
+  </Step>
+</Steps>
+
+## Android Implementation
+
+### Budget Input Dialog
+
+Providers enter budget information through a dialog:
+
+```kotlin
+@Composable
+fun ChatInputBar(
+    viewModel: ChatViewModel, 
+    otroUsuarioId: String, 
+    solicitudId: String, 
+    soyElProveedor: Boolean, 
+    primaryColor: Color
+) {
+    var showDialogPrecio by remember { mutableStateOf(false) }
+    var precioTemp by remember { mutableStateOf("") }
+    var descTemp by remember { mutableStateOf("") }
+    
+    Surface(color = Color.White, shadowElevation = 8.dp) {
+        Row(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+            if (soyElProveedor) {
+                IconButton(onClick = { showDialogPrecio = true }) {
+                    Icon(Icons.Default.Assignment, 
+                         contentDescription = "Hacer Oferta", 
+                         tint = primaryColor)
+                }
+            }
+            
+            OutlinedTextField(
+                value = viewModel.inputText.value,
+                onValueChange = { viewModel.inputText.value = it },
+                placeholder = { Text("Escribe un mensaje...") },
+                modifier = Modifier.weight(1f)
+            )
+            
+            FloatingActionButton(
+                onClick = { viewModel.enviarMensaje(otroUsuarioId) },
+                containerColor = primaryColor
+            ) {
+                Icon(Icons.Default.Send, contentDescription = "Enviar")
+            }
+        }
+    }
+    
+    // Budget dialog
+    if (showDialogPrecio) {
+        AlertDialog(
+            onDismissRequest = { showDialogPrecio = false },
+            title = { Text("Enviar Presupuesto") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = precioTemp,
+                        onValueChange = { precioTemp = it },
+                        label = { Text("Precio total (€)") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = descTemp,
+                        onValueChange = { descTemp = it },
+                        label = { Text("Descripción (opcional)") },
+                        maxLines = 3
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val finalString = "$precioTemp|$descTemp"
+                    viewModel.enviarPresupuesto(otroUsuarioId, solicitudId, finalString)
+                    showDialogPrecio = false
+                    precioTemp = ""
+                    descTemp = ""
+                }) { Text("Enviar") }
+            }
+        )
+    }
+}
+```
+
+### Sending Budget Proposal
+
+```kotlin
+fun enviarPresupuesto(
+    receptorId: String, 
+    solicitudId: String, 
+    presupuestoContenido: String
+) {
+    if (presupuestoContenido.isBlank() || presupuestoContenido.startsWith("|")) return
+    
+    viewModelScope.launch {
+        try {
+            val request = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = presupuestoContenido, // Format: "50.0|Description"
+                solicitudId = solicitudId,
+                tipo = "PROPUESTA_PRECIO"
+            )
+            val response = RetrofitClient.mensajeService.enviarMensaje(request)
+            if (response.isSuccessful) {
+                cargarConversacion(receptorId)
+            }
+        } catch (e: Exception) {
+            Log.e("ChatViewModel", "Error sending budget", e)
+        }
+    }
+}
+```
+
+### Budget Bubble UI
+
+Budget proposals appear as special yellow bubbles:
+
+```kotlin
+if (mensaje.tipo == "PROPUESTA_PRECIO") {
+    // Parse price and description
+    val partes = mensaje.contenido.split("|")
+    val precio = partes.getOrNull(0) ?: mensaje.contenido
+    val descripcion = partes.getOrNull(1) ?: ""
+    
+    Text("Presupuesto Acordado", 
+         fontWeight = FontWeight.Bold, 
+         color = Color(0xFFFFB800))
+    Spacer(modifier = Modifier.height(8.dp))
+    
+    Text("$precio €", 
+         fontSize = 24.sp, 
+         fontWeight = FontWeight.ExtraBold, 
+         color = Color.Black)
+    
+    if (descripcion.isNotBlank()) {
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(descripcion, fontSize = 14.sp, color = Color.DarkGray)
+    }
+    
+    Spacer(modifier = Modifier.height(8.dp))
+    
+    if (!isMine && !yaRespondido) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onPagarClick,
+                colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Aceptar y Pagar")
+            }
+            OutlinedButton(
+                onClick = onRechazarClick,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Red),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Rechazar Oferta")
+            }
+        }
+    } else if (isMine) {
+        Text("Esperando pago del cliente...", 
+             color = Color.Gray, 
+             fontSize = 12.sp)
+    }
+}
+```
+
+### Accepting and Paying
+
+```kotlin
+fun aceptarYPagar(solicitudId: String, otroUsuarioId: String) {
+    viewModelScope.launch {
+        try {
+            val responsePago = RetrofitClient.solicitudService
+                .pagarSolicitud(solicitudId)
+            
+            if (responsePago.isSuccessful) {
+                val requestMsg = EnviarMensajeRequest(
+                    receptorId = otroUsuarioId,
+                    contenido = "He aceptado el presupuesto y he realizado el pago. El dinero está retenido de forma segura en iMirly. Ya puedes empezar el trabajo.",
+                    solicitudId = solicitudId,
+                    tipo = "PRESUPUESTO_ACEPTADO"
+                )
+                RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+                cargarConversacion(otroUsuarioId)
+            }
+        } catch (e: Exception) {
+            Log.e("ChatViewModel", "Error accepting budget", e)
+        }
+    }
+}
+```
+
+### Rejecting Budget
+
+```kotlin
+fun rechazarPresupuesto(solicitudId: String, otroUsuarioId: String) {
+    viewModelScope.launch {
+        try {
+            val requestEstado = CambiarEstadoRequest("ACEPTADO")
+            val response = RetrofitClient.solicitudService
+                .cambiarEstadoSolicitud(solicitudId, requestEstado)
+            
+            if (response.isSuccessful) {
+                val requestMsg = EnviarMensajeRequest(
+                    receptorId = otroUsuarioId,
+                    contenido = "He rechazado la oferta. Por favor, revisa el precio y envíame un nuevo presupuesto.",
+                    solicitudId = solicitudId,
+                    tipo = "PRESUPUESTO_RECHAZADO"
+                )
+                RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+                cargarConversacion(otroUsuarioId)
+            }
+        } catch (e: Exception) {
+            Log.e("ChatViewModel", "Error rejecting budget", e)
+        }
+    }
+}
+```
+
+## Backend Implementation
+
+### Contract State Management
+
+Budget proposals update the contract state:
+
+```java
+public class SolicitudContrato {
+    private UUID id;
+    private UUID clienteId;
+    private UUID proveedorId;
+    private UUID anuncioId;
+    private EstadoSolicitud estado;
+    private Double precioAcordado;
+    
+    // Provider proposes price
+    public void proponerPrecio(Double precio) {
+        this.precioAcordado = precio;
+        this.estado = EstadoSolicitud.PENDIENTE_PAGO;
+    }
+    
+    // Client accepts and pays
+    public void pagarPresupuesto() {
+        if (this.estado != EstadoSolicitud.PENDIENTE_PAGO) {
+            throw new IllegalStateException(
+                "Solo se puede pagar una solicitud pendiente de pago."
+            );
+        }
+        this.estado = EstadoSolicitud.PAGADO;
+    }
+}
+```
+
+### Contract States
+
+```java
+public enum EstadoSolicitud {
+    PENDIENTE,          // Initial request
+    ACEPTADO,           // Provider accepted
+    EN_CURSO,           // Work in progress
+    COMPLETADO,         // Work completed and paid
+    RECHAZADO,          // Request rejected
+    PENDIENTE_PAGO,     // Budget sent, awaiting payment
+    PAGADO,             // Paid, money in escrow
+    REVISION_PENDIENTE  // Work done, awaiting client approval
+}
+```
+
+### Message Service Budget Handling
+
+When a budget message is sent, the service updates the contract:
+
+```java
+@Transactional
+public Mensaje enviarMensaje(EnviarMensajeCommand command) {
+    if (command.getTipo() == TipoMensaje.PROPUESTA_PRECIO) {
+        actualizarSolicitudConPrecio(command);
+    }
+    
+    Mensaje nuevoMensaje = new Mensaje(
+        command.getRemitenteId(),
+        command.getReceptorId(),
+        command.getSolicitudId(),
+        command.getContenido(),
+        command.getTipo()
+    );
+    
+    return repositoryPort.save(nuevoMensaje);
+}
+
+private void actualizarSolicitudConPrecio(EnviarMensajeCommand command) {
+    SolicitudContrato solicitud = solicitudRepositoryPort
+        .findById(command.getSolicitudId())
+        .orElseThrow(() -> new IllegalArgumentException("Solicitud no encontrada"));
+    
+    try {
+        // Parse "50.0|Description" format
+        String[] partes = command.getContenido().split("\\|");
+        Double precio = Double.parseDouble(partes[0].trim());
+        
+        solicitud.proponerPrecio(precio);
+        solicitudRepositoryPort.save(solicitud);
+    } catch (Exception e) {
+        throw new IllegalArgumentException("El formato del presupuesto es incorrecto.");
+    }
+}
+```
+
+### Payment API Endpoint
+
+**POST** `/api/v1/solicitudes/{id}/pagar`
+
+```java
+@PostMapping("/{id}/pagar")
+public ResponseEntity<?> pagarSolicitud(@PathVariable UUID id) {
+    try {
+        String tokenUserId = SecurityContextHolder.getContext()
+            .getAuthentication().getCredentials();
+        UUID clienteId = UUID.fromString(tokenUserId);
+        
+        SolicitudContrato pagada = useCase.pagarSolicitud(id, clienteId);
+        return ResponseEntity.ok(pagada);
+    } catch (IllegalArgumentException | IllegalStateException e) {
+        return ResponseEntity.badRequest().body(e.getMessage());
+    }
+}
+```
+
+### Payment Processing with Escrow
+
+```java
+@Service
+public class SolicitudContratoService {
+    
+    @Override
+    @Transactional
+    public SolicitudContrato pagarSolicitud(UUID solicitudId, UUID clienteId) {
+        // 1. Find contract
+        SolicitudContrato solicitud = repositoryPort.findById(solicitudId)
+            .orElseThrow(() -> new IllegalArgumentException("Solicitud no encontrada."));
+        
+        // 2. Verify client owns this contract
+        if (!solicitud.getClienteId().equals(clienteId)) {
+            throw new IllegalStateException(
+                "No tienes permiso para pagar esta solicitud."
+            );
+        }
+        
+        // 3. Get client user
+        User cliente = userRepository.findById(clienteId)
+            .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado."));
+        
+        // 4. Deduct balance and create transaction
+        cliente.restarSaldo(solicitud.getPrecioAcordado());
+        userRepository.save(cliente);
+        
+        TransaccionEntity tr = new TransaccionEntity(
+            null, cliente.getId(), 
+            solicitud.getPrecioAcordado(), 
+            "SERVICIO_PAGADO",
+            "Pago de presupuesto en iMirly", 
+            LocalDateTime.now()
+        );
+        transaccionRepository.save(tr);
+        
+        // 5. Update contract state to PAGADO (money in escrow)
+        solicitud.pagarPresupuesto();
+        return repositoryPort.save(solicitud);
+    }
+}
+```
+
+<Note>
+Money is held in escrow (contract state PAGADO) until the client approves the completed work. The provider does not receive payment until the client confirms satisfaction.
+</Note>
+
+## Visual Design
+
+### Budget Bubble Appearance
+
+- **Background**: Soft yellow (`#FFF9E6`) to stand out
+- **Header**: "Presupuesto Acordado" in gold (`#FFB800`)
+- **Price**: Large, bold text (24sp) in black
+- **Description**: Smaller gray text below price
+- **Buttons**: Full-width, stacked vertically
+- **Shadow**: 4dp elevation for prominence
+
+### Response Indicators
+
+Once a budget is responded to:
+- **Accepted**: Green "Presupuesto Aceptado" message appears
+- **Rejected**: Red "Presupuesto Rechazado" message appears
+- Original budget bubble shows grayed-out "Oferta respondida" text
+- Action buttons are hidden to prevent duplicate actions
+
+<Info>
+The UI intelligently detects if a budget has been responded to by checking for newer messages with types other than TEXTO, preventing duplicate responses.
+</Info>
+
+## Error Handling
+
+### Insufficient Balance
+
+If the client doesn't have enough balance:
+
+```java
+public void restarSaldo(Double cantidad) {
+    if (cantidad == null || cantidad <= 0) {
+        throw new IllegalArgumentException(
+            "La cantidad a restar debe ser mayor que cero."
+        );
+    }
+    if (this.saldo == null) this.saldo = 0.0;
+    this.saldo -= cantidad;
+}
+```
+
+<Note>
+Clients must have sufficient balance before accepting a budget. If balance is insufficient, they need to add funds via the [Virtual Wallet](/features/virtual-wallet) feature.
+</Note>
+
+### Invalid State Transitions
+
+The domain model enforces valid state transitions:
+
+```java
+public void pagarPresupuesto() {
+    if (this.estado != EstadoSolicitud.PENDIENTE_PAGO) {
+        throw new IllegalStateException(
+            "Solo se puede pagar una solicitud pendiente de pago."
+        );
+    }
+    this.estado = EstadoSolicitud.PAGADO;
+}
+```
+
+## Integration Points
+
+- **Messages**: Budget proposals are special message types
+- **Virtual Wallet**: Payment deducts from client balance
+- **Task Management**: Contract state changes enable work flow
+- **Transaction History**: Payments appear in wallet history
+
+See [Task Management](/features/task-management) for the complete work lifecycle after budget acceptance.

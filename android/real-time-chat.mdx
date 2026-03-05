@@ -1,0 +1,562 @@
+---
+title: 'Real-Time Chat'
+description: 'Implement the real-time messaging system in the iMirly Android app'
+---
+
+## Overview
+
+The iMirly chat system uses **polling-based real-time messaging** with special message types for contract negotiations:
+
+- Text messages
+- Price proposals (`PROPUESTA_PRECIO`)
+- Budget acceptance/rejection
+- Work completion notifications
+- Rating system
+
+## Message API Service
+
+### API Interface
+
+```kotlin
+package com.imirly.app.network
+
+import retrofit2.Response
+import retrofit2.http.*
+
+data class EnviarMensajeRequest(
+    val receptorId: String,
+    val contenido: String,
+    val solicitudId: String? = null,
+    val tipo: String? = null
+)
+
+data class MensajeResponse(
+    val id: String,
+    val remitenteId: String,
+    val receptorId: String,
+    val contenido: String,
+    val tipo: String?,
+    val timestamp: String,
+    val leido: Boolean
+)
+
+interface MensajeApiService {
+    @POST("/api/v1/mensajes")
+    suspend fun enviarMensaje(
+        @Body request: EnviarMensajeRequest
+    ): Response<MensajeResponse>
+
+    @GET("/api/v1/mensajes/conversacion/{otroUsuarioId}")
+    suspend fun obtenerConversacion(
+        @Path("otroUsuarioId") otroUsuarioId: String
+    ): Response<List<MensajeResponse>>
+
+    @DELETE("/api/v1/mensajes/conversacion/{otroUsuarioId}")
+    suspend fun borrarConversacion(
+        @Path("otroUsuarioId") otroUsuarioId: String
+    ): Response<Unit>
+}
+```
+
+## Chat ViewModel with Polling
+
+### Core Implementation
+
+```kotlin
+package com.imirly.app.ui.chat
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.imirly.app.network.EnviarMensajeRequest
+import com.imirly.app.network.MensajeResponse
+import com.imirly.app.network.RetrofitClient
+import com.imirly.app.network.TokenManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+class ChatViewModel : ViewModel() {
+    var mensajes = mutableStateOf<List<MensajeResponse>>(emptyList())
+    var inputText = mutableStateOf("")
+    var myUserId = mutableStateOf<String?>(null)
+
+    private var pollingJob: Job? = null
+
+    init {
+        myUserId.value = TokenManager.getUserId()
+    }
+
+    // Start automatic refresh every 3 seconds
+    fun startPolling(otroUsuarioId: String) {
+        pollingJob?.cancel()
+        pollingJob = viewModelScope.launch {
+            while (isActive) {
+                cargarConversacion(otroUsuarioId)
+                delay(3000) // Wait 3 seconds
+            }
+        }
+    }
+
+    // Stop polling when leaving the screen
+    fun stopPolling() {
+        pollingJob?.cancel()
+    }
+
+    private suspend fun cargarConversacion(otroUsuarioId: String) {
+        try {
+            val response = RetrofitClient.mensajeService.obtenerConversacion(otroUsuarioId)
+            if (response.isSuccessful) {
+                mensajes.value = response.body() ?: emptyList()
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error loading messages", e)
+        }
+    }
+
+    fun enviarMensaje(receptorId: String) {
+        val texto = inputText.value.trim()
+        if (texto.isEmpty()) return
+
+        // Clear input immediately for quick feedback
+        inputText.value = ""
+
+        viewModelScope.launch {
+            try {
+                val request = EnviarMensajeRequest(receptorId, texto)
+                val response = RetrofitClient.mensajeService.enviarMensaje(request)
+                if (response.isSuccessful) {
+                    cargarConversacion(receptorId) // Reload to see our message
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("ChatViewModel", "Error sending message", e)
+            }
+        }
+    }
+}
+```
+
+<Note>
+  The polling mechanism refreshes the conversation every 3 seconds. For production, consider using WebSockets or Server-Sent Events for true real-time updates.
+</Note>
+
+## Chat Screen UI
+
+### Main Chat Interface
+
+```kotlin
+package com.imirly.app.ui.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+
+@Composable
+fun ChatScreen(
+    navController: NavController,
+    otroUsuarioId: String,
+    nombreOtroUsuario: String,
+    viewModel: ChatViewModel = viewModel()
+) {
+    // Start polling when screen opens
+    LaunchedEffect(otroUsuarioId) {
+        viewModel.startPolling(otroUsuarioId)
+    }
+
+    // Stop polling when screen closes
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.stopPolling()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Header
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF6C5CE7),
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = null, tint = Color.White)
+                }
+                Text(
+                    nombreOtroUsuario,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // Messages list
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(16.dp),
+            reverseLayout = false
+        ) {
+            items(viewModel.mensajes.value) { mensaje ->
+                MessageBubble(
+                    mensaje = mensaje,
+                    isMyMessage = mensaje.remitenteId == viewModel.myUserId.value
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+
+        // Input field
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = viewModel.inputText.value,
+                onValueChange = { viewModel.inputText.value = it },
+                placeholder = { Text("Escribe un mensaje...") },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(24.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(
+                onClick = { viewModel.enviarMensaje(otroUsuarioId) },
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(Color(0xFF6C5CE7), RoundedCornerShape(24.dp))
+            ) {
+                Icon(Icons.Default.Send, contentDescription = null, tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun MessageBubble(mensaje: MensajeResponse, isMyMessage: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isMyMessage) Arrangement.End else Arrangement.Start
+    ) {
+        Surface(
+            shape = RoundedCornerShape(
+                topStart = 16.dp,
+                topEnd = 16.dp,
+                bottomStart = if (isMyMessage) 16.dp else 4.dp,
+                bottomEnd = if (isMyMessage) 4.dp else 16.dp
+            ),
+            color = if (isMyMessage) Color(0xFF6C5CE7) else Color(0xFFE8E8E8),
+            modifier = Modifier.widthIn(max = 280.dp)
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    mensaje.contenido,
+                    color = if (isMyMessage) Color.White else Color.Black,
+                    fontSize = 14.sp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    mensaje.timestamp,
+                    color = if (isMyMessage) Color.White.copy(alpha = 0.7f) else Color.Gray,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+}
+```
+
+## Special Message Types
+
+### Price Proposals
+
+```kotlin
+fun enviarPresupuesto(
+    receptorId: String,
+    solicitudId: String,
+    presupuestoContenido: String
+) {
+    if (presupuestoContenido.isBlank()) return
+
+    viewModelScope.launch {
+        try {
+            val request = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = presupuestoContenido, // Format: "price|description"
+                solicitudId = solicitudId,
+                tipo = "PROPUESTA_PRECIO"
+            )
+            val response = RetrofitClient.mensajeService.enviarMensaje(request)
+            if (response.isSuccessful) {
+                cargarConversacion(receptorId)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error sending proposal", e)
+        }
+    }
+}
+```
+
+### Accept and Pay
+
+```kotlin
+fun aceptarYPagar(solicitudId: String, otroUsuarioId: String) {
+    viewModelScope.launch {
+        try {
+            // Process payment (holds funds in escrow)
+            val responsePago = RetrofitClient.solicitudService.pagarSolicitud(solicitudId)
+
+            if (responsePago.isSuccessful) {
+                // Send acceptance message
+                val requestMsg = EnviarMensajeRequest(
+                    receptorId = otroUsuarioId,
+                    contenido = "He aceptado el presupuesto y he realizado el pago. El dinero está retenido de forma segura en iMirly. Ya puedes empezar el trabajo.",
+                    solicitudId = solicitudId,
+                    tipo = "PRESUPUESTO_ACEPTADO"
+                )
+                RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+                cargarConversacion(otroUsuarioId)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error processing payment", e)
+        }
+    }
+}
+```
+
+### Reject Proposal
+
+```kotlin
+fun rechazarPresupuesto(solicitudId: String, otroUsuarioId: String) {
+    viewModelScope.launch {
+        try {
+            val requestEstado = CambiarEstadoRequest("ACEPTADO")
+            val response = RetrofitClient.solicitudService
+                .cambiarEstadoSolicitud(solicitudId, requestEstado)
+
+            if (response.isSuccessful) {
+                val requestMsg = EnviarMensajeRequest(
+                    receptorId = otroUsuarioId,
+                    contenido = "He rechazado la oferta. Por favor, revisa el precio y envíame un nuevo presupuesto.",
+                    solicitudId = solicitudId,
+                    tipo = "PRESUPUESTO_RECHAZADO"
+                )
+                RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+                cargarConversacion(otroUsuarioId)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error rejecting", e)
+        }
+    }
+}
+```
+
+### Mark Work Complete
+
+```kotlin
+fun marcarTrabajoFinalizado(receptorId: String, solicitudId: String) {
+    viewModelScope.launch {
+        try {
+            val requestMsg = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = "He marcado el trabajo como finalizado. Por favor, revísalo y confirma si todo está correcto para liberar el pago.",
+                solicitudId = solicitudId,
+                tipo = "TRABAJO_FINALIZADO"
+            )
+            val msgResponse = RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+            if (msgResponse.isSuccessful) cargarConversacion(receptorId)
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error marking complete", e)
+        }
+    }
+}
+```
+
+### Approve Work
+
+```kotlin
+fun aprobarTrabajo(receptorId: String, solicitudId: String) {
+    viewModelScope.launch {
+        try {
+            val requestMsg = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = "He revisado el trabajo y está perfecto. Pago liberado, ¡muchas gracias!",
+                solicitudId = solicitudId,
+                tipo = "SERVICIO_COMPLETADO"
+            )
+            val msgResponse = RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+            if (msgResponse.isSuccessful) cargarConversacion(receptorId)
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error approving", e)
+        }
+    }
+}
+```
+
+### Submit Rating
+
+```kotlin
+fun enviarValoracion(receptorId: String, solicitudId: String, nota: Double) {
+    viewModelScope.launch {
+        try {
+            val requestMsg = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = "$nota|He dejado una valoración de $nota estrellas.",
+                solicitudId = solicitudId,
+                tipo = "VALORACION"
+            )
+            val msgResponse = RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+            if (msgResponse.isSuccessful) cargarConversacion(receptorId)
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error rating", e)
+        }
+    }
+}
+```
+
+## Delete Conversation
+
+```kotlin
+fun borrarChatYSolicitud(
+    otroUsuarioId: String,
+    solicitudId: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+) {
+    viewModelScope.launch {
+        try {
+            // Try to delete the request (backend protects if funds are held)
+            val response = RetrofitClient.solicitudService.eliminarSolicitud(solicitudId)
+
+            if (response.isSuccessful) {
+                // If allowed, delete messages
+                RetrofitClient.mensajeService.borrarConversacion(otroUsuarioId)
+                onSuccess()
+            } else {
+                onError("No se puede borrar este chat porque hay un presupuesto en curso o pagado.")
+            }
+        } catch (e: Exception) {
+            onError("Error de conexión al intentar borrar el chat.")
+        }
+    }
+}
+```
+
+## Message Inbox
+
+Display all active conversations:
+
+```kotlin
+@Composable
+fun MessagesScreen(navController: NavController, viewModel: MessagesViewModel = viewModel()) {
+    LaunchedEffect(Unit) {
+        viewModel.cargarSolicitudes()
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text("Mensajes", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        
+        LazyColumn {
+            items(viewModel.solicitudes.value) { solicitud ->
+                ConversationCard(
+                    solicitud = solicitud,
+                    onClick = {
+                        navController.navigate(
+                            "chat/${solicitud.clienteId}/${solicitud.nombreCliente}/${solicitud.id}"
+                        )
+                    }
+                )
+            }
+        }
+    }
+}
+```
+
+## Navigation Setup
+
+Add chat routes to `MainActivity.kt`:
+
+```kotlin
+composable(
+    "chat/{otroUsuarioId}/{nombreOtroUsuario}/{solicitudId}",
+    arguments = listOf(
+        navArgument("otroUsuarioId") { type = NavType.StringType },
+        navArgument("nombreOtroUsuario") { type = NavType.StringType },
+        navArgument("solicitudId") { type = NavType.StringType }
+    )
+) { backStackEntry ->
+    ChatScreen(
+        navController,
+        backStackEntry.arguments?.getString("otroUsuarioId") ?: "",
+        backStackEntry.arguments?.getString("nombreOtroUsuario") ?: "",
+        backStackEntry.arguments?.getString("solicitudId") ?: ""
+    )
+}
+```
+
+## Testing Chat
+
+<Steps>
+  <Step title="Send Text Message">
+    Open a chat and send a regular text message.
+  </Step>
+  
+  <Step title="Verify Polling">
+    Open the chat on two devices and verify messages appear within 3 seconds.
+  </Step>
+  
+  <Step title="Send Price Proposal">
+    As a professional, send a price proposal to a client.
+  </Step>
+  
+  <Step title="Accept/Reject">
+    Test accepting and rejecting proposals.
+  </Step>
+  
+  <Step title="Complete Workflow">
+    Test the full workflow: proposal → payment → work complete → approval → rating.
+  </Step>
+</Steps>
+
+## Performance Optimization
+
+<Warning>
+  Polling every 3 seconds can drain battery and use mobile data. For production:
+  
+  - Implement WebSockets for real-time updates
+  - Use exponential backoff when app is backgrounded
+  - Add local caching with Room database
+  - Implement push notifications for new messages
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Contracts & Payments" icon="file-contract" href="./contracts-payments">
+    Manage service contracts and escrow payments
+  </Card>
+  <Card title="Overview" icon="book" href="./overview">
+    Return to Android app overview
+  </Card>
+</CardGroup>

@@ -1,0 +1,299 @@
+---
+title: 'Android App Installation'
+description: 'Set up the iMirly Android development environment'
+---
+
+## Prerequisites
+
+<Steps>
+  <Step title="Install Android Studio">
+    Download and install [Android Studio Ladybug](https://developer.android.com/studio) or newer.
+  </Step>
+  
+  <Step title="Install JDK 17">
+    The project requires Java 17. Verify your installation:
+    
+    ```bash
+    java -version
+    # Should output: openjdk version "17.x.x"
+    ```
+  </Step>
+  
+  <Step title="Clone the Repository">
+    Clone the iMirly source code:
+    
+    ```bash
+    git clone https://github.com/yourusername/imirly.git
+    cd imirly/frontend
+    ```
+  </Step>
+</Steps>
+
+## Project Setup
+
+### 1. Configure Gradle
+
+The project uses **Kotlin DSL** for Gradle configuration. Key files:
+
+#### `app/build.gradle.kts`
+
+```gradle
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.imirly.app"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.imirly.app"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    // Jetpack Compose
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.activity.compose)
+    
+    // Retrofit for API calls
+    implementation("com.squareup.retrofit2:retrofit:2.9.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+    
+    // Navigation
+    implementation("androidx.navigation:navigation-compose:2.8.0")
+    
+    // ViewModel
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
+    
+    // Material Icons Extended
+    implementation("androidx.compose.material:material-icons-extended")
+}
+```
+
+### 2. Sync Project
+
+After opening the project in Android Studio:
+
+<Steps>
+  <Step title="Sync Gradle">
+    Click **File → Sync Project with Gradle Files** or click the sync button in the toolbar.
+  </Step>
+  
+  <Step title="Wait for Dependencies">
+    Gradle will download all required dependencies. This may take several minutes on first run.
+  </Step>
+  
+  <Step title="Verify Build">
+    Check the **Build** output window for any errors.
+  </Step>
+</Steps>
+
+## Configure Backend Connection
+
+### Update Base URL
+
+Edit `RetrofitClient.kt` to point to your backend server:
+
+```kotlin
+package com.imirly.app.network
+
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import okhttp3.OkHttpClient
+
+object RetrofitClient {
+    // For Android Emulator, use 10.0.2.2 to access localhost
+    private const val BASE_URL = "http://10.0.2.2:8080"
+    
+    // For physical device, use your computer's IP:
+    // private const val BASE_URL = "http://192.168.1.100:8080"
+    
+    private val okHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val originalRequest = chain.request()
+            val token = TokenManager.jwtToken
+            
+            val newRequest = if (token != null) {
+                originalRequest.newBuilder()
+                    .header("Authorization", "Bearer $token")
+                    .build()
+            } else {
+                originalRequest
+            }
+            
+            chain.proceed(newRequest)
+        }
+        .build()
+
+    val apiService: AuthApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(AuthApiService::class.java)
+    }
+    
+    val catalogService: CatalogApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(CatalogApiService::class.java)
+    }
+    
+    // Additional services...
+}
+```
+
+<Note>
+  **Android Emulator Network Tips:**
+  - `10.0.2.2` maps to `localhost` on your development machine
+  - For physical devices, use your computer's local IP address
+  - Ensure your backend is running and accessible
+</Note>
+
+## Run the Application
+
+### Using Android Emulator
+
+<Steps>
+  <Step title="Create AVD">
+    Open **Tools → Device Manager** and create a new virtual device:
+    - Device: Pixel 5 or newer
+    - System Image: Android 13 (API 33) or higher
+  </Step>
+  
+  <Step title="Start Emulator">
+    Click the play button next to your AVD to launch the emulator.
+  </Step>
+  
+  <Step title="Run App">
+    Click the **Run** button (green play icon) in Android Studio toolbar.
+  </Step>
+</Steps>
+
+### Using Physical Device
+
+<Steps>
+  <Step title="Enable Developer Options">
+    On your Android device:
+    1. Go to **Settings → About Phone**
+    2. Tap **Build Number** 7 times
+    3. Return to Settings and open **Developer Options**
+  </Step>
+  
+  <Step title="Enable USB Debugging">
+    In Developer Options, enable **USB Debugging**.
+  </Step>
+  
+  <Step title="Connect Device">
+    Connect your device via USB and authorize the computer when prompted.
+  </Step>
+  
+  <Step title="Update BASE_URL">
+    Change the `BASE_URL` in `RetrofitClient.kt` to your computer's local IP:
+    
+    ```kotlin
+    private const val BASE_URL = "http://192.168.1.100:8080"
+    ```
+  </Step>
+  
+  <Step title="Run App">
+    Select your device from the device dropdown and click **Run**.
+  </Step>
+</Steps>
+
+## Verify Installation
+
+After running the app, you should see:
+
+1. **Onboarding Screen** with iMirly branding
+2. **Login/Register** buttons
+3. No network errors in Logcat
+
+### Check Logcat for Errors
+
+Open **View → Tool Windows → Logcat** and filter by:
+
+```
+package:com.imirly.app
+```
+
+Look for any `RetrofitClient` or `ViewModel` errors.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Build fails with 'minSdk version should not be declared'">
+    This occurs when AGP version conflicts with SDK declarations. Ensure your `build.gradle.kts` has:
+    
+    ```gradle
+    compileSdk = 36
+    targetSdk = 36
+    ```
+    
+    Then sync Gradle again.
+  </Accordion>
+  
+  <Accordion title="Network error: Unable to resolve host">
+    If using emulator:
+    - Verify backend is running on `http://localhost:8080`
+    - Use `10.0.2.2:8080` in `BASE_URL`
+    
+    If using physical device:
+    - Use your computer's local IP address
+    - Ensure both devices are on the same WiFi network
+    - Check firewall settings
+  </Accordion>
+  
+  <Accordion title="Retrofit: Unable to create call adapter">
+    Add the Kotlin coroutines dependency:
+    
+    ```gradle
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    ```
+  </Accordion>
+  
+  <Accordion title="JWT token not persisting">
+    The current implementation uses in-memory storage. For production, implement:
+    
+    ```kotlin
+    // Use DataStore or SharedPreferences
+    implementation("androidx.datastore:datastore-preferences:1.0.0")
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="lock" href="./authentication">
+    Implement user login and registration
+  </Card>
+  <Card title="Service Catalog" icon="list" href="./service-catalog">
+    Build the service browsing UI
+  </Card>
+</CardGroup>

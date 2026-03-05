@@ -1,0 +1,173 @@
+---
+title: 'Android App Overview'
+description: 'Complete guide to the iMirly Android application architecture and features'
+---
+
+## Introduction
+
+The iMirly Android app is built with **Jetpack Compose** and follows modern Android development best practices using MVVM architecture. The app connects users with local service professionals through a secure, real-time marketplace platform.
+
+## Architecture
+
+### Technology Stack
+
+<CardGroup cols={2}>
+  <Card title="UI Framework" icon="mobile">
+    Jetpack Compose with Material 3 design system
+  </Card>
+  <Card title="Networking" icon="network-wired">
+    Retrofit 2.9.0 with Gson converter
+  </Card>
+  <Card title="Navigation" icon="route">
+    Jetpack Navigation Compose 2.8.0
+  </Card>
+  <Card title="State Management" icon="database">
+    ViewModel with Kotlin Coroutines
+  </Card>
+</CardGroup>
+
+### Project Structure
+
+The application follows a modular package structure:
+
+```kotlin
+com.imirly.app/
+├── network/              // API services and data models
+│   ├── RetrofitClient.kt
+│   ├── AuthApiService.kt
+│   ├── CatalogApiService.kt
+│   ├── MensajeApiService.kt
+│   ├── SolicitudApiService.kt
+│   ├── UserApiService.kt
+│   └── TokenManager.kt
+├── ui/
+│   ├── auth/            // Login and registration
+│   ├── main/            // Home screen
+│   ├── catalog/         // Service listings
+│   ├── chat/            // Real-time messaging
+│   ├── messages/        // Message inbox
+│   ├── profile/         // User profile
+│   └── publish/         // Create listings
+└── MainActivity.kt      // Navigation host
+```
+
+## Key Features
+
+### 1. Authentication System
+
+Secure JWT-based authentication with automatic token injection:
+
+```kotlin
+package com.imirly.app.network
+
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+
+object RetrofitClient {
+    private const val BASE_URL = "http://10.0.2.2:8080"
+
+    private val okHttpClient = OkHttpClient.Builder()
+        .addInterceptor(Interceptor { chain ->
+            val originalRequest = chain.request()
+            val token = TokenManager.jwtToken
+
+            val newRequest = if (token != null) {
+                originalRequest.newBuilder()
+                    .header("Authorization", "Bearer $token")
+                    .build()
+            } else {
+                originalRequest
+            }
+
+            chain.proceed(newRequest)
+        })
+        .build()
+}
+```
+
+### 2. Service Catalog
+
+Browse categories and subcategories with dynamic listings:
+
+- **Categories**: Deporte, Belleza, Reparaciones, Clases, etc.
+- **Search**: Full-text search with location and category filters
+- **Favorites**: Save and manage favorite service providers
+
+### 3. Real-Time Chat
+
+Polling-based chat system with special message types:
+
+- Price proposals (`PROPUESTA_PRECIO`)
+- Contract acceptance/rejection
+- Work completion notifications
+- Rating system
+
+### 4. Secure Payments
+
+Escrow-based payment system that holds funds until service completion.
+
+## Navigation Flow
+
+The app uses Jetpack Navigation with the following route structure:
+
+```kotlin
+NavHost(navController = navController, startDestination = "onboarding") {
+    composable("onboarding") { OnboardingScreen(navController) }
+    composable("login") { LoginScreen(navController) }
+    composable("register") { RegisterScreen(navController) }
+    composable("main") { MainScreen(navController) }
+    composable("mis_anuncios") { MisAnunciosScreen(navController) }
+    composable("change_password") { ChangePasswordScreen(navController) }
+    composable("saldo_screen") { SaldoScreen(navController) }
+    // Additional routes...
+}
+```
+
+<Note>
+  The app uses `popUpTo` navigation to prevent users from returning to login screens after authentication.
+</Note>
+
+## Build Configuration
+
+```gradle
+android {
+    namespace = "com.imirly.app"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.imirly.app"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="./installation">
+    Set up your development environment
+  </Card>
+  <Card title="Authentication" icon="lock" href="./authentication">
+    Implement login and registration
+  </Card>
+  <Card title="Service Catalog" icon="list" href="./service-catalog">
+    Browse and search services
+  </Card>
+  <Card title="Real-Time Chat" icon="comments" href="./real-time-chat">
+    Build the messaging system
+  </Card>
+</CardGroup>

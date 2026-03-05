@@ -1,0 +1,517 @@
+---
+title: 'Authentication'
+description: 'Implement secure JWT-based authentication in the iMirly Android app'
+---
+
+## Overview
+
+The iMirly Android app uses **JWT (JSON Web Token)** authentication with automatic token injection via OkHttp interceptors. The authentication flow includes:
+
+- User registration with validation
+- Login with email and password
+- Automatic token storage and injection
+- Token-based user identification
+
+## Authentication Architecture
+
+### Token Manager
+
+The `TokenManager` handles JWT storage and extraction:
+
+```kotlin
+package com.imirly.app.network
+
+import android.util.Base64
+import org.json.JSONObject
+
+object TokenManager {
+    var jwtToken: String? = null
+
+    // Extract user ID from JWT payload
+    fun getUserId(): String? {
+        val token = jwtToken ?: return null
+        return try {
+            val parts = token.split(".")
+            if (parts.size != 3) return null
+            
+            // Decode the payload (middle part)
+            val payload = String(Base64.decode(parts[1], Base64.URL_SAFE))
+            val json = JSONObject(payload)
+            json.getString("sub") // Subject contains user ID
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+```
+
+### Automatic Token Injection
+
+The `RetrofitClient` automatically adds JWT tokens to all requests:
+
+```kotlin
+package com.imirly.app.network
+
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+
+object RetrofitClient {
+    private const val BASE_URL = "http://10.0.2.2:8080"
+
+    private val okHttpClient = OkHttpClient.Builder()
+        .addInterceptor(Interceptor { chain ->
+            val originalRequest = chain.request()
+            val token = TokenManager.jwtToken
+
+            val newRequest = if (token != null) {
+                originalRequest.newBuilder()
+                    .header("Authorization", "Bearer $token")
+                    .build()
+            } else {
+                originalRequest
+            }
+
+            chain.proceed(newRequest)
+        })
+        .build()
+
+    val apiService: AuthApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(AuthApiService::class.java)
+    }
+}
+```
+
+<Note>
+  All API services (catalog, messages, solicitudes) use the same `okHttpClient` with automatic token injection.
+</Note>
+
+## API Service Definitions
+
+### Auth API
+
+```kotlin
+package com.imirly.app.network
+
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.POST
+import okhttp3.ResponseBody
+
+data class RegisterUserRequest(
+    val nombre: String,
+    val email: String,
+    val rawPassword: String,
+    val tipoUsuario: String,
+    val documentoIdentidad: String
+)
+
+data class LoginUserRequest(
+    val email: String,
+    val rawPassword: String
+)
+
+interface AuthApiService {
+    @POST("/api/v1/auth/register")
+    suspend fun registerUser(@Body request: RegisterUserRequest): Response<ResponseBody>
+
+    @POST("/api/v1/auth/login")
+    suspend fun loginUser(@Body request: LoginUserRequest): Response<ResponseBody>
+}
+```
+
+## User Registration
+
+### Registration ViewModel
+
+```kotlin
+package com.imirly.app.ui.auth
+
+import android.util.Patterns
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.imirly.app.network.RegisterUserRequest
+import com.imirly.app.network.RetrofitClient
+import kotlinx.coroutines.launch
+
+class RegisterViewModel : ViewModel() {
+    var nombre = mutableStateOf("")
+    var email = mutableStateOf("")
+    var password = mutableStateOf("")
+    var confirmPassword = mutableStateOf("")
+    var mensaje = mutableStateOf("")
+    var isLoading = mutableStateOf(false)
+
+    fun registrarUsuario() {
+        // Validation
+        if (nombre.value.isBlank() || email.value.isBlank() || password.value.isBlank()) {
+            mensaje.value = "Todos los campos son obligatorios"
+            return
+        }
+
+        if (!Patterns.EMAIL_ADDRESS.matcher(email.value).matches()) {
+            mensaje.value = "Formato de e-mail inválido"
+            return
+        }
+
+        if (password.value != confirmPassword.value) {
+            mensaje.value = "Las contraseñas no coinciden"
+            return
+        }
+
+        if (password.value.length < 6) {
+            mensaje.value = "La contraseña debe tener al menos 6 caracteres"
+            return
+        }
+
+        isLoading.value = true
+        viewModelScope.launch {
+            try {
+                val request = RegisterUserRequest(
+                    nombre = nombre.value,
+                    email = email.value,
+                    rawPassword = password.value,
+                    tipoUsuario = "CLIENTE",
+                    documentoIdentidad = "00000000A"
+                )
+
+                val response = RetrofitClient.apiService.registerUser(request)
+
+                when (response.code()) {
+                    201 -> mensaje.value = "¡Cuenta creada con éxito!"
+                    409 -> mensaje.value = "Este e-mail ya está registrado"
+                    400 -> mensaje.value = "Datos inválidos. Revisa el formulario"
+                    else -> mensaje.value = "Error del servidor: ${response.code()}"
+                }
+            } catch (e: Exception) {
+                mensaje.value = "Error de red: Comprueba tu conexión"
+            } finally {
+                isLoading.value = false
+            }
+        }
+    }
+}
+```
+
+### Registration Screen
+
+The UI collects user information with Material 3 components:
+
+```kotlin
+@Composable
+fun RegisterScreen(navController: NavController, viewModel: RegisterViewModel = viewModel()) {
+    val iMirlyPurple = Color(0xFF6C5CE7)
+    
+    Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+        Text("Crear cuenta", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        
+        OutlinedTextField(
+            value = viewModel.nombre.value,
+            onValueChange = { viewModel.nombre.value = it },
+            label = { Text("Nombre completo") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        
+        OutlinedTextField(
+            value = viewModel.email.value,
+            onValueChange = { viewModel.email.value = it },
+            label = { Text("Email") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            modifier = Modifier.fillMaxWidth()
+        )
+        
+        // Password fields...
+        
+        Button(
+            onClick = { viewModel.registrarUsuario() },
+            enabled = !viewModel.isLoading.value,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (viewModel.isLoading.value) "Creando cuenta..." else "Registrarse")
+        }
+        
+        if (viewModel.mensaje.value.isNotEmpty()) {
+            Text(
+                text = viewModel.mensaje.value,
+                color = if (viewModel.mensaje.value.contains("éxito")) Color.Green else Color.Red
+            )
+        }
+    }
+}
+```
+
+## User Login
+
+### Login ViewModel
+
+```kotlin
+package com.imirly.app.ui.auth
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.imirly.app.network.LoginUserRequest
+import com.imirly.app.network.RetrofitClient
+import com.imirly.app.network.TokenManager
+import kotlinx.coroutines.launch
+
+class LoginViewModel : ViewModel() {
+    var email = mutableStateOf("")
+    var password = mutableStateOf("")
+    var mensaje = mutableStateOf("")
+    var isLoading = mutableStateOf(false)
+
+    fun iniciarSesion(onSuccess: () -> Unit) {
+        if (email.value.isEmpty() || password.value.isEmpty()) {
+            mensaje.value = "Introduce tus credenciales"
+            return
+        }
+        
+        isLoading.value = true
+        viewModelScope.launch {
+            try {
+                val request = LoginUserRequest(email.value, password.value)
+                val response = RetrofitClient.apiService.loginUser(request)
+                
+                if (response.isSuccessful) {
+                    // Extract JWT token from response
+                    val token = response.body()?.string()
+                    if (token != null) {
+                        TokenManager.jwtToken = token
+                        mensaje.value = "¡Sesión iniciada con éxito!"
+                        onSuccess()
+                    } else {
+                        mensaje.value = "Error: Token vacío"
+                    }
+                } else {
+                    mensaje.value = "Email o contraseña incorrectos"
+                }
+            } catch (e: Exception) {
+                mensaje.value = "Error de conexión con el servidor"
+            } finally {
+                isLoading.value = false
+            }
+        }
+    }
+}
+```
+
+### Login Screen
+
+```kotlin
+package com.imirly.app.ui.auth
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+
+@Composable
+fun LoginScreen(navController: NavController, viewModel: LoginViewModel = viewModel()) {
+    val iMirlyPurple = Color(0xFF6C5CE7)
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(iMirlyPurple)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "iMirly",
+                color = Color.White,
+                fontSize = 42.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            
+            Spacer(modifier = Modifier.height(32.dp))
+            
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = Color.White
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Iniciar sesión", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    
+                    Spacer(modifier = Modifier.height(24.dp))
+                    
+                    OutlinedTextField(
+                        value = viewModel.email.value,
+                        onValueChange = { viewModel.email.value = it },
+                        label = { Text("Email") },
+                        leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    
+                    OutlinedTextField(
+                        value = viewModel.password.value,
+                        onValueChange = { viewModel.password.value = it },
+                        label = { Text("Contraseña") },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (viewModel.mensaje.value.isNotEmpty()) {
+                        Text(
+                            text = viewModel.mensaje.value,
+                            color = if (viewModel.mensaje.value.contains("éxito")) 
+                                Color(0xFF2ECC71) else Color.Red,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(24.dp))
+                    
+                    Button(
+                        onClick = {
+                            viewModel.iniciarSesion {
+                                navController.navigate("main") {
+                                    popUpTo("login") { inclusive = true }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = iMirlyPurple)
+                    ) {
+                        Text(if (viewModel.isLoading.value) "Cargando..." else "Iniciar sesión")
+                    }
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    Text(
+                        "¿No tienes cuenta? Crear cuenta",
+                        color = iMirlyPurple,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { navController.navigate("register") }
+                    )
+                }
+            }
+        }
+    }
+}
+```
+
+## Navigation After Login
+
+After successful login, navigate to the main screen and clear the back stack:
+
+```kotlin
+navController.navigate("main") {
+    popUpTo("login") { inclusive = true }
+}
+```
+
+This prevents users from pressing back and returning to the login screen.
+
+## Testing Authentication
+
+<Steps>
+  <Step title="Register New User">
+    1. Launch the app
+    2. Tap "Create Account"
+    3. Fill in the form with valid data
+    4. Check for success message
+  </Step>
+  
+  <Step title="Login">
+    1. Tap "Already have an account? Login"
+    2. Enter registered credentials
+    3. Verify navigation to home screen
+  </Step>
+  
+  <Step title="Verify Token">
+    Check Logcat for the JWT token storage:
+    
+    ```
+    TokenManager: JWT saved: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+    ```
+  </Step>
+  
+  <Step title="Test Protected Endpoints">
+    Navigate to any protected screen (Profile, Messages) and verify no 401/403 errors.
+  </Step>
+</Steps>
+
+## Security Best Practices
+
+<Warning>
+  The current implementation stores tokens in memory. For production apps:
+  
+  - Use **EncryptedSharedPreferences** for persistent storage
+  - Implement token refresh logic
+  - Handle token expiration gracefully
+  - Clear tokens on logout
+</Warning>
+
+### Encrypted Storage Example
+
+```kotlin
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+
+class SecureTokenManager(context: Context) {
+    private val masterKey = MasterKey.Builder(context)
+        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+        .build()
+
+    private val sharedPreferences = EncryptedSharedPreferences.create(
+        context,
+        "secret_shared_prefs",
+        masterKey,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+    fun saveToken(token: String) {
+        sharedPreferences.edit().putString("jwt_token", token).apply()
+    }
+
+    fun getToken(): String? {
+        return sharedPreferences.getString("jwt_token", null)
+    }
+
+    fun clearToken() {
+        sharedPreferences.edit().remove("jwt_token").apply()
+    }
+}
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Service Catalog" icon="list" href="./service-catalog">
+    Browse and search services
+  </Card>
+  <Card title="Real-Time Chat" icon="comments" href="./real-time-chat">
+    Implement messaging system
+  </Card>
+</CardGroup>

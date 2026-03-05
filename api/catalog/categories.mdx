@@ -1,0 +1,104 @@
+---
+title: "Categories & Subcategories"
+description: "Retrieve service categories and their subcategories"
+---
+
+## Get All Categories
+
+<CodeGroup>
+```bash Request
+curl -X GET https://api.imirly.com/api/v1/catalog/categories \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Response
+[
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "nombre": "Hogar y Reformas",
+    "icono": "home",
+    "numAnuncios": 145
+  },
+  {
+    "id": "660e8400-e29b-41d4-a716-446655440001",
+    "nombre": "Clases Particulares",
+    "icono": "education",
+    "numAnuncios": 89
+  }
+]
+```
+</CodeGroup>
+
+Retrieves all available service categories with their associated metadata.
+
+### Response Fields
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for the category (UUID format)
+</ResponseField>
+
+<ResponseField name="nombre" type="string" required>
+  Display name of the category
+</ResponseField>
+
+<ResponseField name="icono" type="string" required>
+  Icon identifier for UI representation
+</ResponseField>
+
+<ResponseField name="numAnuncios" type="integer" required>
+  Total number of service listings in this category
+</ResponseField>
+
+---
+
+## Get Subcategories by Category
+
+<CodeGroup>
+```bash Request
+curl -X GET https://api.imirly.com/api/v1/catalog/categories/{categoriaId}/subcategories \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Response
+[
+  {
+    "id": "770e8400-e29b-41d4-a716-446655440010",
+    "categoriaId": "550e8400-e29b-41d4-a716-446655440000",
+    "nombre": "Fontanería",
+    "icono": "plumbing"
+  },
+  {
+    "id": "880e8400-e29b-41d4-a716-446655440011",
+    "categoriaId": "550e8400-e29b-41d4-a716-446655440000",
+    "nombre": "Electricidad",
+    "icono": "electricity"
+  }
+]
+```
+</CodeGroup>
+
+Retrieves all subcategories belonging to a specific category.
+
+### Path Parameters
+
+<ParamField path="categoriaId" type="string" required>
+  The UUID of the parent category
+</ParamField>
+
+### Response Fields
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for the subcategory (UUID format)
+</ResponseField>
+
+<ResponseField name="categoriaId" type="string" required>
+  Reference to the parent category UUID
+</ResponseField>
+
+<ResponseField name="nombre" type="string" required>
+  Display name of the subcategory
+</ResponseField>
+
+<ResponseField name="icono" type="string" required>
+  Icon identifier for UI representation
+</ResponseField>

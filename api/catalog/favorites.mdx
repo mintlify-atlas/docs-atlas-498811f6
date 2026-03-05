@@ -1,0 +1,178 @@
+---
+title: "Favorites"
+description: "Manage user's favorite service listings"
+---
+
+## Add to Favorites
+
+<CodeGroup>
+```bash Request
+curl -X POST https://api.imirly.com/api/v1/favoritos/{anuncioId} \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Success Response
+{
+  "message": "Añadido a favoritos"
+}
+```
+
+```json Error Response
+{
+  "error": "Service already in favorites"
+}
+```
+</CodeGroup>
+
+Adds a service listing to the authenticated user's favorites. The user ID is automatically extracted from the JWT token.
+
+### Path Parameters
+
+<ParamField path="anuncioId" type="string" required>
+  The UUID of the service listing to add to favorites
+</ParamField>
+
+### Response
+
+Returns a success message if the service was added, or an error message if the operation failed.
+
+---
+
+## Remove from Favorites
+
+<CodeGroup>
+```bash Request
+curl -X DELETE https://api.imirly.com/api/v1/favoritos/{anuncioId} \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Response
+{
+  "message": "Eliminado de favoritos"
+}
+```
+</CodeGroup>
+
+Removes a service listing from the authenticated user's favorites.
+
+### Path Parameters
+
+<ParamField path="anuncioId" type="string" required>
+  The UUID of the service listing to remove from favorites
+</ParamField>
+
+---
+
+## Get My Favorites
+
+<CodeGroup>
+```bash Request
+curl -X GET https://api.imirly.com/api/v1/favoritos \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Response
+[
+  {
+    "id": "990e8400-e29b-41d4-a716-446655440020",
+    "proveedorId": "aa0e8400-e29b-41d4-a716-446655440030",
+    "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+    "titulo": "Fontanero profesional - Reparaciones urgentes",
+    "descripcion": "Servicio de fontanería 24/7.",
+    "precioHora": 35.50,
+    "ubicacion": "Madrid, España",
+    "activo": true,
+    "nombreProfesional": "Juan Pérez",
+    "valoracionProfesional": 4.8,
+    "numeroValoracionesProfesional": 127
+  }
+]
+```
+</CodeGroup>
+
+Retrieves all service listings that the authenticated user has marked as favorites. Returns the same format as the service listing endpoints.
+
+### Response
+
+Returns an array of service listing objects that are in the user's favorites.
+
+<ResponseField name="id" type="string" required>
+  Service listing UUID
+</ResponseField>
+
+<ResponseField name="proveedorId" type="string" required>
+  Provider's UUID
+</ResponseField>
+
+<ResponseField name="subcategoriaId" type="string" required>
+  Subcategory UUID
+</ResponseField>
+
+<ResponseField name="titulo" type="string" required>
+  Service title
+</ResponseField>
+
+<ResponseField name="descripcion" type="string" required>
+  Service description
+</ResponseField>
+
+<ResponseField name="precioHora" type="number" required>
+  Hourly rate
+</ResponseField>
+
+<ResponseField name="ubicacion" type="string" required>
+  Service location
+</ResponseField>
+
+<ResponseField name="activo" type="boolean" required>
+  Whether the listing is active
+</ResponseField>
+
+<ResponseField name="nombreProfesional" type="string">
+  Provider's name
+</ResponseField>
+
+<ResponseField name="valoracionProfesional" type="number">
+  Average rating (0.0 to 5.0)
+</ResponseField>
+
+<ResponseField name="numeroValoracionesProfesional" type="integer">
+  Total reviews count
+</ResponseField>
+
+---
+
+## Check if Service is Favorite
+
+<CodeGroup>
+```bash Request
+curl -X GET https://api.imirly.com/api/v1/favoritos/{anuncioId}/check \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Favorite Response
+{
+  "isFavorito": true
+}
+```
+
+```json Not Favorite Response
+{
+  "isFavorito": false
+}
+```
+</CodeGroup>
+
+Checks whether a specific service listing is in the authenticated user's favorites. Useful for UI rendering (e.g., showing a filled or empty heart icon).
+
+### Path Parameters
+
+<ParamField path="anuncioId" type="string" required>
+  The UUID of the service listing to check
+</ParamField>
+
+### Response Fields
+
+<ResponseField name="isFavorito" type="boolean" required>
+  `true` if the service is in the user's favorites, `false` otherwise
+</ResponseField>

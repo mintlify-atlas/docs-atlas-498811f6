@@ -1,0 +1,134 @@
+---
+title: "Get Conversation"
+api: "GET /api/v1/mensajes/conversacion/{otroUsuarioId}"
+description: "Retrieve the complete message history between the authenticated user and another user"
+---
+
+## Overview
+
+Fetch all messages exchanged between the authenticated user and a specified user. Messages are returned with full context including timestamps, read status, and associated service requests.
+
+## Path Parameters
+
+<ParamField path="otroUsuarioId" type="string" format="uuid" required>
+  The UUID of the other user in the conversation
+</ParamField>
+
+## Response
+
+Returns an array of message objects ordered chronologically.
+
+<ResponseField name="id" type="string" format="uuid">
+  Unique identifier for the message
+</ResponseField>
+
+<ResponseField name="remitenteId" type="string" format="uuid">
+  UUID of the message sender
+</ResponseField>
+
+<ResponseField name="receptorId" type="string" format="uuid">
+  UUID of the message recipient
+</ResponseField>
+
+<ResponseField name="solicitudId" type="string" format="uuid">
+  UUID of the service request this message is associated with
+</ResponseField>
+
+<ResponseField name="contenido" type="string">
+  The message content
+</ResponseField>
+
+<ResponseField name="tipo" type="string">
+  The message type: `TEXTO`, `PROPUESTA_PRECIO`, `PRESUPUESTO_ACEPTADO`, `PRESUPUESTO_RECHAZADO`, `PAGO_REALIZADO`, `TRABAJO_FINALIZADO`, `SERVICIO_COMPLETADO`, `SERVICIO_RECHAZADO`, or `VALORACION`
+</ResponseField>
+
+<ResponseField name="timestamp" type="string" format="date-time">
+  When the message was sent (ISO 8601 format)
+</ResponseField>
+
+<ResponseField name="leido" type="boolean">
+  Whether the message has been read by the recipient
+</ResponseField>
+
+## Authentication
+
+Requires a valid JWT token. The authenticated user's ID is automatically extracted from the token to retrieve their conversation with the specified user.
+
+## Use Cases
+
+- Display chat history in messaging interface
+- Show negotiation timeline for a service request
+- Track communication audit trail
+- Identify unread messages (`leido: false`)
+- Review price proposals and agreements
+
+<RequestExample>
+```bash cURL
+curl -X GET https://api.imirly.com/api/v1/mensajes/conversacion/550e8400-e29b-41d4-a716-446655440001 \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+</RequestExample>
+
+<ResponseExample>
+```json 200 OK
+[
+  {
+    "id": "770e8400-e29b-41d4-a716-446655440003",
+    "remitenteId": "440e8400-e29b-41d4-a716-446655440000",
+    "receptorId": "550e8400-e29b-41d4-a716-446655440001",
+    "solicitudId": "660e8400-e29b-41d4-a716-446655440002",
+    "contenido": "Hello, I am interested in your plumbing service request.",
+    "tipo": "TEXTO",
+    "timestamp": "2026-03-05T14:30:00.123456",
+    "leido": true
+  },
+  {
+    "id": "770e8400-e29b-41d4-a716-446655440004",
+    "remitenteId": "550e8400-e29b-41d4-a716-446655440001",
+    "receptorId": "440e8400-e29b-41d4-a716-446655440000",
+    "solicitudId": "660e8400-e29b-41d4-a716-446655440002",
+    "contenido": "Great! What would be your estimate?",
+    "tipo": "TEXTO",
+    "timestamp": "2026-03-05T14:35:00.123456",
+    "leido": true
+  },
+  {
+    "id": "770e8400-e29b-41d4-a716-446655440005",
+    "remitenteId": "440e8400-e29b-41d4-a716-446655440000",
+    "receptorId": "550e8400-e29b-41d4-a716-446655440001",
+    "solicitudId": "660e8400-e29b-41d4-a716-446655440002",
+    "contenido": "I can complete the repair for 250€ including materials.",
+    "tipo": "PROPUESTA_PRECIO",
+    "timestamp": "2026-03-05T14:40:00.123456",
+    "leido": true
+  },
+  {
+    "id": "770e8400-e29b-41d4-a716-446655440006",
+    "remitenteId": "550e8400-e29b-41d4-a716-446655440001",
+    "receptorId": "440e8400-e29b-41d4-a716-446655440000",
+    "solicitudId": "660e8400-e29b-41d4-a716-446655440002",
+    "contenido": "Accepted",
+    "tipo": "PRESUPUESTO_ACEPTADO",
+    "timestamp": "2026-03-05T15:00:00.123456",
+    "leido": false
+  }
+]
+```
+
+```json 400 Bad Request
+"Usuario no encontrado"
+```
+</ResponseExample>
+
+## Understanding the Message Flow
+
+A typical conversation follows this pattern:
+
+1. **Initial Contact** (`TEXTO`) - Professional expresses interest
+2. **Price Negotiation** (`PROPUESTA_PRECIO`) - Professional sends estimate
+3. **Decision** (`PRESUPUESTO_ACEPTADO` or `PRESUPUESTO_RECHAZADO`) - Client accepts or rejects
+4. **Payment** (`PAGO_REALIZADO`) - Payment confirmation
+5. **Completion** (`TRABAJO_FINALIZADO`, `SERVICIO_COMPLETADO`) - Service delivery
+6. **Feedback** (`VALORACION`) - Rating and review
+
+Each message includes the `solicitudId` to maintain context throughout the service lifecycle.

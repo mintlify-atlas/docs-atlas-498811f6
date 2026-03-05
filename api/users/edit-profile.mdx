@@ -1,0 +1,93 @@
+---
+title: "Edit User Profile"
+api: "PUT /api/v1/users/profile/{email}"
+description: "Update the profile information for the authenticated user"
+---
+
+This endpoint allows users to update their profile information including name, identity document, and email address.
+
+## Authentication
+
+This endpoint requires JWT authentication. The email in the URL path must match the email in the JWT token. Users can only edit their own profile.
+
+## Path Parameters
+
+<ParamField path="email" type="string" required>
+  The email address of the user whose profile you want to edit (must match JWT token email)
+</ParamField>
+
+## Request Body
+
+<ParamField body="nombre" type="string">
+  Updated full name for the user
+</ParamField>
+
+<ParamField body="documentoIdentidad" type="string">
+  Updated identity document number
+</ParamField>
+
+<ParamField body="email" type="string">
+  Updated email address
+</ParamField>
+
+## Response
+
+Returns a success message with the updated user name.
+
+## Status Codes
+
+- **200 OK** - Profile updated successfully
+- **400 Bad Request** - Invalid request data or validation error
+- **403 Forbidden** - Token email does not match requested profile email
+
+<RequestExample>
+
+```bash cURL
+curl -X PUT https://api.imirly.com/api/v1/users/profile/user@example.com \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Juan Pérez García",
+    "documentoIdentidad": "87654321B",
+    "email": "newemail@example.com"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.imirly.com/api/v1/users/profile/user@example.com', {
+  method: 'PUT',
+  headers: {
+    'Authorization': `Bearer ${token}`,
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    nombre: 'Juan Pérez García',
+    documentoIdentidad: '87654321B',
+    email: 'newemail@example.com'
+  })
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200 OK
+{
+  "message": "Perfil actualizado correctamente. Nuevo nombre: Juan Pérez García"
+}
+```
+
+```json 403 Forbidden
+{
+  "error": "Prohibido: No puedes editar el perfil de otro usuario."
+}
+```
+
+```json 400 Bad Request
+{
+  "error": "Email ya está en uso"
+}
+```
+
+</ResponseExample>

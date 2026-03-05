@@ -1,0 +1,61 @@
+---
+title: "Delete Service Listing"
+api: "DELETE /api/v1/anuncios/{id}"
+description: "Delete a service listing owned by the authenticated provider"
+---
+
+## Authorization
+
+This endpoint requires JWT authentication. Only the owner of the service listing can delete it. The provider ID is automatically extracted from the JWT token and verified against the listing owner.
+
+## Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the service listing to delete
+</ParamField>
+
+## Response
+
+Returns a success message when the listing is deleted successfully.
+
+```text
+Anuncio eliminado correctamente
+```
+
+## Example Request
+
+```bash
+curl -X DELETE https://api.imirly.com/api/v1/anuncios/987fcdeb-51a2-43f7-b456-426614174001 \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+## Response Example
+
+```json
+"Anuncio eliminado correctamente"
+```
+
+## Error Responses
+
+<ResponseField name="400" type="error">
+  Bad Request - Invalid UUID format or other request errors
+</ResponseField>
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing JWT token
+</ResponseField>
+
+<ResponseField name="403" type="error">
+  Forbidden - You don't have permission to delete this listing (not the owner)
+</ResponseField>
+
+<ResponseField name="404" type="error">
+  Not Found - Service listing with the specified ID does not exist
+</ResponseField>
+
+## Important Notes
+
+- This operation is permanent and cannot be undone
+- The listing will be completely removed from the database
+- All associated data will be deleted
+- If you want to temporarily hide a listing, consider using the [Update endpoint](/api/listings/update) to set `activo` to `false` instead

@@ -1,0 +1,516 @@
+---
+title: Hexagonal Architecture
+description: Understanding the Ports and Adapters pattern in iMirly
+---
+
+## What is Hexagonal Architecture?
+
+Hexagonal Architecture (also known as **Ports and Adapters**) is a design pattern that separates the core business logic from external concerns. The "hexagon" represents your application's core, surrounded by adapters that handle I/O operations.
+
+```mermaid
+graph LR
+    REST[REST Controller] --> |Input Adapter| PORT_IN[Input Port]
+    PORT_IN --> SERVICE[Application Service]
+    SERVICE --> PORT_OUT[Output Port]
+    PORT_OUT --> |Output Adapter| DB[Database]
+    PORT_OUT --> |Output Adapter| JWT[JWT Provider]
+```
+
+## The Three Layers
+
+### 1. Domain Layer (The Core)
+
+Pure business logic with **zero external dependencies**. Contains domain models and output port interfaces.
+
+<CodeGroup>
+
+```java User.java (Domain Model)
+package tfg.imirly.auth.domain.model;
+
+import java.util.UUID;
+import lombok.Getter;
+import lombok.Setter;
+import java.time.LocalDateTime;
+
+@Getter
+@Setter
+public class User {
+    private UUID id;
+    private String nombre;
+    private String email;
+    private String passwordHash;
+    private UserType tipo;
+    private String documentoIdentidad;
+    private boolean verificado;
+    private LocalDateTime fechaRegistro;
+    private Double saldo;
+    private Double puntuacionTotal;
+    private Integer numeroValoraciones;
+
+    // Business logic lives in the domain
+    public void restarSaldo(Double cantidad) {
+        if (cantidad == null || cantidad <= 0) {
+            throw new IllegalArgumentException("La cantidad a restar debe ser mayor que cero.");
+        }
+        if (this.saldo == null)
+            this.saldo = 0.0;
+        this.saldo -= cantidad;
+    }
+
+    public void sumarSaldo(Double cantidad) {
+        if (cantidad == null || cantidad <= 0) {
+            throw new IllegalArgumentException("La cantidad a sumar debe ser mayor que cero.");
+        }
+        if (this.saldo == null)
+            this.saldo = 0.0;
+        this.saldo += cantidad;
+    }
+
+    public void addValoracion(Double nota) {
+        if (nota == null || nota < 0 || nota > 5)
+            throw new IllegalArgumentException("Nota inválida");
+        if (this.puntuacionTotal == null)
+            this.puntuacionTotal = 0.0;
+        if (this.numeroValoraciones == null)
+            this.numeroValoraciones = 0;
+        this.puntuacionTotal += nota;
+        this.numeroValoraciones++;
+    }
+
+    public Double getValoracionMedia() {
+        if (numeroValoraciones == null || numeroValoraciones == 0)
+            return 0.0;
+        return Math.round((puntuacionTotal / numeroValoraciones) * 10.0) / 10.0;
+    }
+}
+```
+
+```java UserRepositoryPort.java (Output Port)
+package tfg.imirly.auth.domain.port.out;
+
+import java.util.Optional;
+import java.util.UUID;
+import tfg.imirly.auth.domain.model.User;
+
+// Interface defined BY the domain, implemented OUTSIDE
+public interface UserRepositoryPort {
+    User save(User user);
+    Optional<User> findByEmail(String email);
+    boolean existsByEmail(String email);
+    Optional<User> findById(UUID id);
+}
+```
+
+</CodeGroup>
+
+<Note>
+  Notice the `User` class has **no JPA annotations** and the `UserRepositoryPort` has **no Spring dependencies**. This is pure domain logic.
+</Note>
+
+### 2. Application Layer (Use Cases)
+
+Orchestrates the domain logic by implementing use cases. Contains input ports (interfaces) and services (implementations).
+
+<CodeGroup>
+
+```java LoginUserUseCase.java (Input Port)
+package tfg.imirly.auth.application.port.in;
+
+public interface LoginUserUseCase {
+    String login(LoginUserCommand command);
+}
+```
+
+```java LoginUserService.java (Service Implementation)
+package tfg.imirly.auth.application.service;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import tfg.imirly.auth.application.port.in.LoginUserCommand;
+import tfg.imirly.auth.application.port.in.LoginUserUseCase;
+import tfg.imirly.auth.domain.model.User;
+import tfg.imirly.auth.domain.port.out.PasswordEncoderPort;
+import tfg.imirly.auth.domain.port.out.TokenProviderPort;
+import tfg.imirly.auth.domain.port.out.UserRepositoryPort;
+
+@Service
+@RequiredArgsConstructor
+public class LoginUserService implements LoginUserUseCase {
+
+    private final UserRepositoryPort userRepositoryPort;
+    private final PasswordEncoderPort passwordEncoderPort;
+    private final TokenProviderPort tokenProviderPort;
+
+    @Override
+    public String login(LoginUserCommand command) {
+        // 1. Find user by email
+        User user = userRepositoryPort.findByEmail(command.getEmail())
+                .orElseThrow(() -> new IllegalArgumentException("Credenciales inválidas"));
+
+        // 2. Verify password
+        if (!passwordEncoderPort.matches(command.getRawPassword(), user.getPasswordHash())) {
+            throw new IllegalArgumentException("Credenciales inválidas");
+        }
+
+        // 3. Generate and return JWT token
+        return tokenProviderPort.generateToken(user);
+    }
+}
+```
+
+</CodeGroup>
+
+<Warning>
+  The service depends on **interfaces** (ports), not concrete implementations. This is the key to the pattern's flexibility.
+</Warning>
+
+### 3. Infrastructure Layer (Adapters)
+
+Implements the ports and handles all external interactions.
+
+#### Input Adapters (REST Controllers)
+
+From `AuthController.java:17-71`:
+
+```java
+package tfg.imirly.auth.infrastructure.input.rest;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final RegisterUserUseCase registerUserUseCase;
+    private final LoginUserUseCase loginUserUseCase;
+
+    @PostMapping("/login")
+    public ResponseEntity<?> loginUser(@RequestBody LoginUserRequest request) {
+        try {
+            // 1. Map DTO to Command
+            LoginUserCommand command = new LoginUserCommand(
+                    request.getEmail(),
+                    request.getRawPassword()
+            );
+
+            // 2. Execute Use Case
+            String token = loginUserUseCase.login(command);
+
+            // 3. Return JWT Token
+            return ResponseEntity.ok(token);
+            
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(e.getMessage());
+        }
+    }
+}
+```
+
+#### Output Adapters (Persistence)
+
+<Steps>
+
+<Step title="Repository Adapter">
+  From `UserRepositoryAdapter.java:13-46`:
+
+  ```java
+  package tfg.imirly.auth.infrastructure.output.persistence;
+
+  import lombok.RequiredArgsConstructor;
+  import org.springframework.stereotype.Repository;
+  import tfg.imirly.auth.domain.model.User;
+  import tfg.imirly.auth.domain.port.out.UserRepositoryPort;
+
+  @Repository
+  @RequiredArgsConstructor
+  public class UserRepositoryAdapter implements UserRepositoryPort {
+      
+      private final SpringDataUserRepository springDataRepository;
+      private final UserMapper userMapper;
+
+      @Override
+      public User save(User user) {
+          // 1. Translate domain model to JPA entity
+          UserEntity entity = userMapper.toEntity(user);
+          // 2. Save to PostgreSQL using Spring Data
+          UserEntity savedEntity = springDataRepository.save(entity);
+          // 3. Translate back to domain model
+          return userMapper.toDomain(savedEntity);
+      }
+
+      @Override
+      public Optional<User> findByEmail(String email) {
+          return springDataRepository.findByEmail(email)
+                  .map(userMapper::toDomain);
+      }
+
+      @Override
+      public boolean existsByEmail(String email) {
+          return springDataRepository.existsByEmail(email);
+      }
+
+      @Override
+      public Optional<User> findById(UUID id) {
+          return springDataRepository.findById(id)
+                  .map(userMapper::toDomain);
+      }
+  }
+  ```
+</Step>
+
+<Step title="Spring Data Repository">
+  From `SpringDataUserRepository.java:10-13`:
+
+  ```java
+  package tfg.imirly.auth.infrastructure.output.persistence.repository;
+
+  import org.springframework.data.jpa.repository.JpaRepository;
+  import tfg.imirly.auth.infrastructure.output.persistence.entity.UserEntity;
+  import java.util.Optional;
+  import java.util.UUID;
+
+  public interface SpringDataUserRepository extends JpaRepository<UserEntity, UUID> {
+      Optional<UserEntity> findByEmail(String email);
+      boolean existsByEmail(String email);
+  }
+  ```
+</Step>
+
+<Step title="JPA Entity">
+  From `UserEntity.java:9-47`:
+
+  ```java
+  package tfg.imirly.auth.infrastructure.output.persistence.entity;
+
+  import jakarta.persistence.*;
+  import lombok.*;
+  import java.util.UUID;
+  import java.time.LocalDateTime;
+  import tfg.imirly.auth.domain.model.UserType;
+
+  @Entity
+  @Table(name = "usuarios")
+  @Getter
+  @Setter
+  @NoArgsConstructor
+  @AllArgsConstructor
+  public class UserEntity {
+
+      @Id
+      @GeneratedValue(strategy = GenerationType.UUID)
+      private UUID id;
+
+      private String nombre;
+      private String email;
+
+      @Column(name = "password_hash")
+      private String passwordHash;
+
+      @Enumerated(EnumType.STRING)
+      @Column(name = "tipo_usuario")
+      private UserType tipo;
+
+      @Column(name = "documento_identidad")
+      private String documentoIdentidad;
+
+      private boolean verificado;
+
+      @Column(name = "fecha_registro")
+      private LocalDateTime fechaRegistro;
+
+      @Column(name = "saldo", columnDefinition = "DECIMAL(10,2) DEFAULT 0.0")
+      private Double saldo;
+
+      @Column(name = "puntuacion_total", columnDefinition = "DOUBLE PRECISION DEFAULT 0.0")
+      private Double puntuacionTotal = 0.0;
+
+      @Column(name = "numero_valoraciones", columnDefinition = "INTEGER DEFAULT 0")
+      private Integer numeroValoraciones = 0;
+  }
+  ```
+</Step>
+
+</Steps>
+
+## Port and Adapter Examples
+
+### Password Encoder Port
+
+<CodeGroup>
+
+```java PasswordEncoderPort.java (Interface)
+package tfg.imirly.auth.domain.port.out;
+
+public interface PasswordEncoderPort {
+    String encode(String rawPassword);
+    boolean matches(String rawPassword, String encodedPassword);
+}
+```
+
+```java BasicPasswordEncoderAdapter.java (Implementation)
+package tfg.imirly.auth.infrastructure.output.security;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import tfg.imirly.auth.domain.port.out.PasswordEncoderPort;
+
+@Component
+@RequiredArgsConstructor
+public class BasicPasswordEncoderAdapter implements PasswordEncoderPort {
+
+    private final PasswordEncoder springPasswordEncoder;
+
+    @Override
+    public String encode(String rawPassword) {
+        return springPasswordEncoder.encode(rawPassword);
+    }
+
+    @Override
+    public boolean matches(String rawPassword, String encodedPassword) {
+        return springPasswordEncoder.matches(rawPassword, encodedPassword);
+    }
+}
+```
+
+</CodeGroup>
+
+### Token Provider Port
+
+<CodeGroup>
+
+```java TokenProviderPort.java (Interface)
+package tfg.imirly.auth.domain.port.out;
+
+import tfg.imirly.auth.domain.model.User;
+
+public interface TokenProviderPort {
+    String generateToken(User user);
+}
+```
+
+```java JwtTokenAdapter.java (Implementation)
+package tfg.imirly.auth.infrastructure.output.security;
+
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.stereotype.Component;
+import tfg.imirly.auth.domain.model.User;
+import tfg.imirly.auth.domain.port.out.TokenProviderPort;
+
+import java.security.Key;
+import java.util.Date;
+
+@Component
+public class JwtTokenAdapter implements TokenProviderPort {
+
+    private final Key SECRET_KEY = Keys.secretKeyFor(SignatureAlgorithm.HS256);
+    private final long EXPIRATION_TIME = 86400000; // 24 hours
+
+    @Override
+    public String generateToken(User user) {
+        return Jwts.builder()
+                .setSubject(user.getEmail())
+                .claim("id", user.getId())
+                .claim("tipo", user.getTipo().name())
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
+                .signWith(SECRET_KEY)
+                .compact();
+    }
+}
+```
+
+</CodeGroup>
+
+## Module Structure Example: Catalog
+
+```
+catalog/
+├── domain/
+│   ├── model/
+│   │   └── AnuncioServicio.java          # Pure domain model
+│   └── port/out/
+│       └── AnuncioRepositoryPort.java    # Repository interface
+├── application/
+│   ├── port/in/
+│   │   ├── ManageAnuncioUseCase.java     # Use case interface
+│   │   ├── CreateAnuncioCommand.java     # Input DTO
+│   │   └── UpdateAnuncioCommand.java
+│   └── service/
+│       └── ManageAnuncioService.java     # Use case implementation
+└── infrastructure/
+    ├── input/rest/
+    │   └── CatalogController.java        # REST endpoints
+    └── output/persistence/
+        ├── AnuncioRepositoryAdapter.java # Repository implementation
+        └── entity/
+            └── AnuncioEntity.java        # JPA entity
+```
+
+## Benefits in Practice
+
+<CardGroup cols={2}>
+  <Card title="Easy Testing" icon="vial">
+    Mock ports in tests without touching the database:
+    ```java
+    UserRepositoryPort mockRepo = mock(UserRepositoryPort.class);
+    LoginUserService service = new LoginUserService(mockRepo, ...);
+    ```
+  </Card>
+  <Card title="Swap Implementations" icon="shuffle">
+    Change from JWT to OAuth without touching business logic:
+    ```java
+    // Just create a new adapter
+    public class OAuth2TokenAdapter implements TokenProviderPort { ... }
+    ```
+  </Card>
+  <Card title="Framework Independence" icon="cube">
+    Domain models work without Spring:
+    ```java
+    User user = new User(...);
+    user.sumarSaldo(100.0); // No framework needed
+    ```
+  </Card>
+  <Card title="Clear Boundaries" icon="diagram-project">
+    Each layer has a single responsibility with explicit interfaces
+  </Card>
+</CardGroup>
+
+## Dependency Rule
+
+The dependency flow is strictly **inward**:
+
+```
+Infrastructure → Application → Domain
+     ↓              ↓
+  Adapters       Ports
+```
+
+<Warning>
+  **Critical Rule**: The domain layer must **never** depend on outer layers. It doesn't know about Spring, JPA, REST, or any framework.
+</Warning>
+
+## Key Takeaways
+
+1. **Domain models** are plain Java objects with business logic
+2. **Ports** are interfaces that define what the application needs
+3. **Adapters** implement ports using external technologies
+4. **Use cases** orchestrate domain logic through ports
+5. Dependencies always point **inward** toward the domain
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Security" icon="shield" href="/backend/security">
+    Learn how JWT authentication is implemented
+  </Card>
+  <Card title="Database" icon="database" href="/backend/database">
+    Explore the persistence layer and entities
+  </Card>
+</CardGroup>

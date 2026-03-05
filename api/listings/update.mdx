@@ -1,0 +1,134 @@
+---
+title: "Update Service Listing"
+api: "PUT /api/v1/anuncios/{id}"
+description: "Update an existing service listing owned by the authenticated provider"
+---
+
+## Authorization
+
+This endpoint requires JWT authentication. Only the owner of the service listing can update it. The provider ID is automatically extracted from the JWT token and verified against the listing owner.
+
+## Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the service listing to update
+</ParamField>
+
+## Request Body
+
+<ParamField body="titulo" type="string">
+  Updated title of the service listing
+</ParamField>
+
+<ParamField body="descripcion" type="string">
+  Updated description of the service
+</ParamField>
+
+<ParamField body="precioHora" type="number">
+  Updated hourly price for the service (BigDecimal format)
+</ParamField>
+
+<ParamField body="ubicacion" type="string">
+  Updated location where the service is available
+</ParamField>
+
+<ParamField body="activo" type="boolean">
+  Active status - set to false to pause the listing, true to reactivate it
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string">
+  UUID of the updated service listing
+</ResponseField>
+
+<ResponseField name="proveedorId" type="string">
+  UUID of the provider
+</ResponseField>
+
+<ResponseField name="subcategoriaId" type="string">
+  UUID of the subcategory
+</ResponseField>
+
+<ResponseField name="titulo" type="string">
+  Updated title of the service listing
+</ResponseField>
+
+<ResponseField name="descripcion" type="string">
+  Updated description of the service
+</ResponseField>
+
+<ResponseField name="precioHora" type="number">
+  Updated hourly price for the service
+</ResponseField>
+
+<ResponseField name="ubicacion" type="string">
+  Updated service location
+</ResponseField>
+
+<ResponseField name="activo" type="boolean">
+  Updated active status
+</ResponseField>
+
+<ResponseField name="nombreProfesional" type="string">
+  Professional name associated with the provider
+</ResponseField>
+
+<ResponseField name="valoracionProfesional" type="number">
+  Professional rating
+</ResponseField>
+
+<ResponseField name="numeroValoracionesProfesional" type="integer">
+  Number of ratings
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X PUT https://api.imirly.com/api/v1/anuncios/987fcdeb-51a2-43f7-b456-426614174001 \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "titulo": "Plomería profesional 24/7 - Servicio Express",
+    "descripcion": "Servicios de plomería con más de 10 años de experiencia. Atención de emergencias las 24 horas.",
+    "precioHora": 30.00,
+    "ubicacion": "Madrid y alrededores",
+    "activo": true
+  }'
+```
+
+## Response Example
+
+```json
+{
+  "id": "987fcdeb-51a2-43f7-b456-426614174001",
+  "proveedorId": "456e7890-e89b-12d3-a456-426614174002",
+  "subcategoriaId": "123e4567-e89b-12d3-a456-426614174000",
+  "titulo": "Plomería profesional 24/7 - Servicio Express",
+  "descripcion": "Servicios de plomería con más de 10 años de experiencia. Atención de emergencias las 24 horas.",
+  "precioHora": 30.00,
+  "ubicacion": "Madrid y alrededores",
+  "activo": true,
+  "nombreProfesional": "Juan Pérez",
+  "valoracionProfesional": 4.5,
+  "numeroValoracionesProfesional": 12
+}
+```
+
+## Error Responses
+
+<ResponseField name="400" type="error">
+  Bad Request - Invalid request body or UUID format
+</ResponseField>
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing JWT token
+</ResponseField>
+
+<ResponseField name="403" type="error">
+  Forbidden - You don't have permission to update this listing (not the owner)
+</ResponseField>
+
+<ResponseField name="404" type="error">
+  Not Found - Service listing with the specified ID does not exist
+</ResponseField>

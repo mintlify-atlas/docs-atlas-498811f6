@@ -1,0 +1,391 @@
+---
+title: Backend Setup
+description: Get the Spring Boot backend running locally
+---
+
+## Prerequisites
+
+Make sure you have the following installed:
+
+<CardGroup cols={3}>
+  <Card title="Java 25" icon="coffee">
+    Required for Spring Boot 4.0.3
+  </Card>
+  <Card title="Maven 3.8+" icon="box">
+    For dependency management
+  </Card>
+  <Card title="PostgreSQL 14+" icon="database">
+    Database server
+  </Card>
+</CardGroup>
+
+## Installation Steps
+
+<Steps>
+
+<Step title="Install Java 25">
+  Download and install Java 25 from [Oracle](https://www.oracle.com/java/technologies/downloads/) or use SDKMAN:
+
+  ```bash
+  # Using SDKMAN
+  sdk install java 25-open
+  sdk use java 25-open
+
+  # Verify installation
+  java -version
+  ```
+
+  Expected output:
+  ```
+  java version "25" 2025-XX-XX
+  ```
+</Step>
+
+<Step title="Install PostgreSQL">
+  <Tabs>
+    <Tab title="macOS">
+      ```bash
+      # Using Homebrew
+      brew install postgresql@14
+      brew services start postgresql@14
+      ```
+    </Tab>
+    <Tab title="Ubuntu/Debian">
+      ```bash
+      sudo apt update
+      sudo apt install postgresql postgresql-contrib
+      sudo systemctl start postgresql
+      sudo systemctl enable postgresql
+      ```
+    </Tab>
+    <Tab title="Windows">
+      Download the installer from [PostgreSQL Downloads](https://www.postgresql.org/download/windows/) and follow the installation wizard.
+    </Tab>
+  </Tabs>
+</Step>
+
+<Step title="Create the Database">
+  Create the iMirly database and user:
+
+  ```bash
+  # Access PostgreSQL
+  psql -U postgres
+  ```
+
+  ```sql
+  -- Create database
+  CREATE DATABASE imirly_db;
+
+  -- Create user
+  CREATE USER user_imirly WITH PASSWORD 'password_imirly';
+
+  -- Grant privileges
+  GRANT ALL PRIVILEGES ON DATABASE imirly_db TO user_imirly;
+
+  -- Exit psql
+  \q
+  ```
+
+  <Note>
+    These credentials match the configuration in `application.properties`. Change them in production!
+  </Note>
+</Step>
+
+<Step title="Clone and Navigate">
+  ```bash
+  # Clone the repository (if not already done)
+  git clone <repository-url>
+  cd source/backend
+  ```
+</Step>
+
+<Step title="Configure Application Properties">
+  Review and update `src/main/resources/application.properties` if needed:
+
+  ```properties
+  spring.application.name=iMirly
+  spring.datasource.url=jdbc:postgresql://localhost:5432/imirly_db
+  spring.datasource.username=user_imirly
+  spring.datasource.password=password_imirly
+  spring.jpa.hibernate.ddl-auto=update
+  spring.jpa.show-sql=true
+  ```
+
+  <Warning>
+    `spring.jpa.hibernate.ddl-auto=update` automatically updates the schema. Use `validate` in production!
+  </Warning>
+</Step>
+
+<Step title="Build the Project">
+  ```bash
+  # Clean and package
+  ./mvnw clean package
+
+  # Or on Windows
+  mvnw.cmd clean package
+  ```
+
+  This will:
+  - Download all dependencies from `pom.xml`
+  - Compile Java source code
+  - Run tests (if any)
+  - Create a JAR file in `target/`
+</Step>
+
+<Step title="Run the Application">
+  <Tabs>
+    <Tab title="Using Maven">
+      ```bash
+      ./mvnw spring-boot:run
+      ```
+    </Tab>
+    <Tab title="Using JAR">
+      ```bash
+      java -jar target/iMirly-0.0.1-SNAPSHOT.jar
+      ```
+    </Tab>
+    <Tab title="Using IDE">
+      Run the `IMirlyApplication` class directly from your IDE (IntelliJ IDEA, Eclipse, VS Code).
+    </Tab>
+  </Tabs>
+
+  You should see output like:
+  ```
+  Started IMirlyApplication in 3.456 seconds (process running for 4.123)
+  ```
+</Step>
+
+<Step title="Verify the Server is Running">
+  The application runs on **port 8080** by default. Test with:
+
+  ```bash
+  curl http://localhost:8080/api/v1/auth
+  ```
+
+  Or visit http://localhost:8080 in your browser.
+</Step>
+
+</Steps>
+
+## Project Structure
+
+```
+backend/
+├── pom.xml                           # Maven dependencies
+├── mvnw                              # Maven wrapper (Unix)
+├── mvnw.cmd                          # Maven wrapper (Windows)
+├── src/
+│   ├── main/
+│   │   ├── java/tfg/imirly/
+│   │   │   ├── IMirlyApplication.java
+│   │   │   ├── auth/                # Authentication module
+│   │   │   └── catalog/             # Service catalog module
+│   │   └── resources/
+│   │       └── application.properties
+│   └── test/
+│       └── java/                    # Test files
+└── target/                          # Compiled output (generated)
+```
+
+## Development Workflow
+
+### Using Maven Wrapper
+
+The project includes Maven wrappers (`mvnw` and `mvnw.cmd`) so you don't need Maven installed globally:
+
+```bash
+# Clean build
+./mvnw clean
+
+# Compile
+./mvnw compile
+
+# Run tests
+./mvnw test
+
+# Package JAR
+./mvnw package
+
+# Run application
+./mvnw spring-boot:run
+```
+
+### Hot Reload with Spring DevTools
+
+Add to `pom.xml` for automatic restart on code changes:
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-devtools</artifactId>
+    <scope>runtime</scope>
+    <optional>true</optional>
+</dependency>
+```
+
+### Lombok Configuration
+
+The project uses [Lombok](https://projectlombok.org/) for reducing boilerplate code. Configure your IDE:
+
+<Tabs>
+  <Tab title="IntelliJ IDEA">
+    1. Install the Lombok plugin from Marketplace
+    2. Enable annotation processing:
+       - File → Settings → Build, Execution, Deployment → Compiler → Annotation Processors
+       - Check "Enable annotation processing"
+  </Tab>
+  <Tab title="Eclipse">
+    1. Download `lombok.jar`
+    2. Run `java -jar lombok.jar`
+    3. Select Eclipse installation directory
+    4. Click "Install/Update"
+  </Tab>
+  <Tab title="VS Code">
+    Install the "Lombok Annotations Support" extension from the marketplace.
+  </Tab>
+</Tabs>
+
+## Database Schema Creation
+
+With `spring.jpa.hibernate.ddl-auto=update`, Hibernate automatically creates tables based on `@Entity` classes:
+
+From `UserEntity.java:9-47`:
+
+```java
+@Entity
+@Table(name = "usuarios")
+public class UserEntity {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    private String nombre;
+    private String email;
+    
+    @Column(name = "password_hash")
+    private String passwordHash;
+    // ... more fields
+}
+```
+
+This creates the `usuarios` table automatically:
+
+```sql
+CREATE TABLE usuarios (
+    id UUID PRIMARY KEY,
+    nombre VARCHAR(255),
+    email VARCHAR(255),
+    password_hash VARCHAR(255),
+    tipo_usuario VARCHAR(50),
+    documento_identidad VARCHAR(255),
+    verificado BOOLEAN,
+    fecha_registro TIMESTAMP,
+    saldo DECIMAL(10,2) DEFAULT 0.0,
+    puntuacion_total DOUBLE PRECISION DEFAULT 0.0,
+    numero_valoraciones INTEGER DEFAULT 0
+);
+```
+
+## Testing the API
+
+### Register a User
+
+```bash
+curl -X POST http://localhost:8080/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Juan Pérez",
+    "email": "juan@example.com",
+    "rawPassword": "SecurePass123",
+    "tipoUsuario": "PROFESIONAL",
+    "documentoIdentidad": "12345678A"
+  }'
+```
+
+### Login
+
+```bash
+curl -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "juan@example.com",
+    "rawPassword": "SecurePass123"
+  }'
+```
+
+Response:
+```json
+"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJqdWFuQGV4YW1wbGUuY29tIiwiaWQiOiIxMjM0NTY3OC0uLi4ifQ..."
+```
+
+### Use the JWT Token
+
+```bash
+curl http://localhost:8080/api/v1/user/profile \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9..."
+```
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="Port 8080 already in use">
+    Change the port in `application.properties`:
+    ```properties
+    server.port=8081
+    ```
+  </Accordion>
+
+  <Accordion title="PostgreSQL connection refused">
+    - Verify PostgreSQL is running: `pg_isready`
+    - Check the connection URL, username, and password
+    - Ensure the database `imirly_db` exists
+  </Accordion>
+
+  <Accordion title="Lombok annotations not working">
+    - Install the Lombok plugin for your IDE
+    - Enable annotation processing in IDE settings
+    - Rebuild the project
+  </Accordion>
+
+  <Accordion title="Schema validation error">
+    If you see "Table doesn't exist" errors:
+    - Set `spring.jpa.hibernate.ddl-auto=create` to recreate tables
+    - Or manually run the SQL schema creation
+    - Change back to `update` after initial setup
+  </Accordion>
+</AccordionGroup>
+
+## Environment Variables
+
+For production, use environment variables instead of hardcoding credentials:
+
+```properties
+spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/imirly_db}
+spring.datasource.username=${DB_USERNAME:user_imirly}
+spring.datasource.password=${DB_PASSWORD:password_imirly}
+```
+
+Then set them:
+
+```bash
+export DB_URL=jdbc:postgresql://prod-server:5432/imirly_prod
+export DB_USERNAME=prod_user
+export DB_PASSWORD=strong_password
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Hexagonal Architecture" icon="diagram-project" href="/backend/hexagonal-architecture">
+    Understand the code structure
+  </Card>
+  <Card title="Security" icon="shield" href="/backend/security">
+    Learn about JWT authentication
+  </Card>
+  <Card title="Database" icon="database" href="/backend/database">
+    Explore the database schema
+  </Card>
+  <Card title="API Documentation" icon="book">
+    Test all available endpoints (coming soon)
+  </Card>
+</CardGroup>

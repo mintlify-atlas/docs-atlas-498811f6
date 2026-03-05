@@ -1,97 +1,146 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "iMirly - Service Marketplace Platform"
+description: "Connect service providers and clients with real-time chat, smart budgeting, secure payments, and mutual ratings"
 ---
 
-## Setting up
+<div style={{
+  background: 'linear-gradient(135deg, #f5f5f5 0%, #ffffff 100%)',
+  padding: '4rem 2rem',
+  borderRadius: '8px',
+  marginBottom: '3rem',
+  border: '1px solid #e0e0e0'
+}}>
+  <h1 style={{
+    fontFamily: 'Inter',
+    fontSize: '48px',
+    fontWeight: '700',
+    color: '#1a1a1a',
+    marginBottom: '1rem',
+    textAlign: 'center'
+  }}>Welcome to iMirly</h1>
+  
+  <p style={{
+    fontFamily: 'Inter',
+    fontSize: '18px',
+    color: '#1a1a1a',
+    textAlign: 'center',
+    maxWidth: '800px',
+    margin: '0 auto 2rem',
+    lineHeight: '1.6'
+  }}>
+    A modern service marketplace platform that connects service providers and clients through real-time communication, intelligent budget negotiation, and secure payment processing.
+  </p>
+  
+  <div style={{textAlign: 'center'}}>
+    <a href="/quickstart" style={{
+      display: 'inline-block',
+      background: '#94cb04',
+      color: '#1a1a1a',
+      padding: '12px 32px',
+      borderRadius: '6px',
+      fontFamily: 'Inter',
+      fontSize: '16px',
+      fontWeight: '600',
+      textDecoration: 'none',
+      marginRight: '1rem',
+      transition: 'opacity 0.2s'
+    }}>Get Started</a>
+    
+    <a href="/architecture" style={{
+      display: 'inline-block',
+      background: 'transparent',
+      color: '#1a1a1a',
+      padding: '12px 32px',
+      border: '2px solid #545454',
+      borderRadius: '6px',
+      fontFamily: 'Inter',
+      fontSize: '16px',
+      fontWeight: '600',
+      textDecoration: 'none',
+      transition: 'opacity 0.2s'
+    }}>View Architecture</a>
+  </div>
+</div>
 
-Get your documentation site up and running in minutes.
+## Key Features
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
+iMirly provides a complete ecosystem for service marketplace operations with end-to-end functionality.
+
+<CardGroup cols={2}>
+  <Card title="Real-Time Chat" icon="message" href="/features/real-time-messaging">
+    Dynamic messaging with budget bubbles integrated directly into conversations
+  </Card>
+  <Card title="Smart Budgeting" icon="calculator" href="/features/budget-negotiation">
+    Intelligent budget negotiation system with offers, rejections, and approvals
+  </Card>
+  <Card title="Virtual Wallet" icon="wallet" href="/features/virtual-wallet">
+    Secure fund retention with automatic commission handling and payout workflows
+  </Card>
+  <Card title="Task Management" icon="list-check" href="/features/task-management">
+    Dynamic task tracking with provider completion and client approval states
+  </Card>
+  <Card title="Rating System" icon="star" href="/features/rating-system">
+    Bidirectional 5-star reviews that feed into a trust algorithm
+  </Card>
+  <Card title="Secure Authentication" icon="shield" href="/backend/security">
+    JWT-based authentication with Spring Security and BCrypt encryption
+  </Card>
+</CardGroup>
+
+## Platform Components
+
+iMirly is built as a full-stack platform with native Android client and robust backend API.
+
+<CardGroup cols={2}>
+  <Card title="Android App" icon="mobile" href="/android/overview">
+    Native Android application built with Kotlin and Jetpack Compose
+  </Card>
+  <Card title="Backend API" icon="server" href="/backend/overview">
+    Spring Boot REST API with hexagonal architecture and PostgreSQL
+  </Card>
+</CardGroup>
+
+## Quick Links
+
+<CardGroup cols={2}>
+  <Card title="Getting Started" icon="rocket" href="/quickstart">
+    Set up your development environment and run the platform locally
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/auth/register">
+    Explore the complete REST API documentation
+  </Card>
+  <Card title="Architecture Guide" icon="diagram-project" href="/architecture">
+    Understand the hexagonal architecture and system design
+  </Card>
+  <Card title="Core Features" icon="sparkles" href="/features/real-time-messaging">
+    Deep dive into platform capabilities and workflows
+  </Card>
+</CardGroup>
+
+## Technology Stack
+
+### Android Frontend
+- **Language:** Kotlin with 100% declarative UI
+- **UI Framework:** Jetpack Compose
+- **Networking:** Retrofit + OkHttp with JWT interceptors
+- **State Management:** ViewModels and Coroutines
+- **Navigation:** Compose Navigation
+
+### Backend API
+- **Framework:** Java 21 + Spring Boot 4
+- **Architecture:** Hexagonal / Clean Architecture
+- **Database:** PostgreSQL with Spring Data JPA
+- **Security:** Spring Security with JWT tokens
+- **API Style:** RESTful with conventional HTTP methods
+
+## Open Source
+
+iMirly is an open-source project developed with modern best practices and scalable architecture patterns.
+
+<Card 
+  title="View on GitHub" 
+  icon="github" 
+  href="https://github.com/iMirly/iMirly"
 >
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
-  </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
-  </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
-  </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
-  </Card>
-</Columns>
-
-## Create beautiful pages
-
-Everything you need to create world-class documentation.
-
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
-
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
+  Explore the source code, contribute, and follow development progress
 </Card>

@@ -1,0 +1,129 @@
+---
+title: "Search Services"
+description: "Search for service listings with filters"
+---
+
+## Search Services
+
+<CodeGroup>
+```bash Basic Search
+curl -X GET "https://api.imirly.com/api/v1/anuncios/search?q=fontanero" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```bash Location Filter
+curl -X GET "https://api.imirly.com/api/v1/anuncios/search?ubicacion=Madrid" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```bash Category Filter
+curl -X GET "https://api.imirly.com/api/v1/anuncios/search?categoriaId=550e8400-e29b-41d4-a716-446655440000" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```bash Combined Filters
+curl -X GET "https://api.imirly.com/api/v1/anuncios/search?q=fontanero&ubicacion=Madrid&categoriaId=550e8400-e29b-41d4-a716-446655440000" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+```json Response
+[
+  {
+    "id": "990e8400-e29b-41d4-a716-446655440020",
+    "proveedorId": "aa0e8400-e29b-41d4-a716-446655440030",
+    "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+    "titulo": "Fontanero profesional - Reparaciones urgentes",
+    "descripcion": "Servicio de fontanería 24/7. Reparaciones, instalaciones y mantenimiento.",
+    "precioHora": 35.50,
+    "ubicacion": "Madrid, España",
+    "activo": true,
+    "nombreProfesional": "Juan Pérez",
+    "valoracionProfesional": 4.8,
+    "numeroValoracionesProfesional": 127
+  },
+  {
+    "id": "bb0e8400-e29b-41d4-a716-446655440021",
+    "proveedorId": "cc0e8400-e29b-41d4-a716-446655440031",
+    "subcategoriaId": "770e8400-e29b-41d4-a716-446655440010",
+    "titulo": "Fontanería y calefacción - Servicio rápido",
+    "descripcion": "Especialista en instalaciones de calefacción y fontanería general.",
+    "precioHora": 42.00,
+    "ubicacion": "Madrid, España",
+    "activo": true,
+    "nombreProfesional": "María García",
+    "valoracionProfesional": 4.9,
+    "numeroValoracionesProfesional": 203
+  }
+]
+```
+</CodeGroup>
+
+Searches for service listings using text queries and filters. All parameters are optional and can be combined.
+
+### Query Parameters
+
+<ParamField query="q" type="string">
+  Text search query. Searches in service titles and descriptions.
+</ParamField>
+
+<ParamField query="ubicacion" type="string">
+  Filter by location. Searches for matching locations.
+</ParamField>
+
+<ParamField query="categoriaId" type="string">
+  Filter by category UUID. Returns services from all subcategories within the specified category.
+</ParamField>
+
+### Response Fields
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for the service listing (UUID format)
+</ResponseField>
+
+<ResponseField name="proveedorId" type="string" required>
+  UUID of the service provider
+</ResponseField>
+
+<ResponseField name="subcategoriaId" type="string" required>
+  UUID of the subcategory
+</ResponseField>
+
+<ResponseField name="titulo" type="string" required>
+  Service listing title
+</ResponseField>
+
+<ResponseField name="descripcion" type="string" required>
+  Service description
+</ResponseField>
+
+<ResponseField name="precioHora" type="number" required>
+  Hourly rate (decimal format)
+</ResponseField>
+
+<ResponseField name="ubicacion" type="string" required>
+  Service location
+</ResponseField>
+
+<ResponseField name="activo" type="boolean" required>
+  Whether the listing is active
+</ResponseField>
+
+<ResponseField name="nombreProfesional" type="string">
+  Provider's display name
+</ResponseField>
+
+<ResponseField name="valoracionProfesional" type="number">
+  Average rating (0.0 to 5.0)
+</ResponseField>
+
+<ResponseField name="numeroValoracionesProfesional" type="integer">
+  Total number of reviews
+</ResponseField>
+
+### Search Behavior
+
+- All filters are optional and can be combined
+- Text search (`q`) searches across both title and description fields
+- Location filter performs partial matching
+- Category filter returns results from all subcategories within that category
+- Returns an empty array if no results match the criteria

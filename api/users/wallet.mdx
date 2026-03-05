@@ -1,0 +1,231 @@
+---
+title: "Wallet Management"
+description: "Manage virtual wallet balance and view transaction history"
+---
+
+The wallet endpoints allow users to manage their virtual balance, deposit and withdraw funds, and view transaction history.
+
+## Get Wallet Information
+
+<api>GET /api/v1/users/wallet</api>
+
+Retrieve complete wallet information including available balance, pending payments, monthly earnings, and recent transactions.
+
+### Authentication
+
+Requires JWT authentication. User is automatically identified from the token.
+
+### Response Fields
+
+<ResponseField name="disponible" type="number">
+  Current available balance in the wallet (euros)
+</ResponseField>
+
+<ResponseField name="pendiente" type="number">
+  Total pending amount from services in progress (PAGADO, EN_CURSO, REVISION_PENDIENTE states)
+</ResponseField>
+
+<ResponseField name="esteMes" type="number">
+  Total earned this month from deposits and completed services
+</ResponseField>
+
+<ResponseField name="recientes" type="array">
+  List of the 10 most recent transactions
+  
+  <ResponseField name="titulo" type="string">
+    Transaction description
+  </ResponseField>
+  
+  <ResponseField name="subTitulo" type="string">
+    Transaction type (INGRESO, RETIRO, SERVICIO_PAGADO, SERVICIO_COBRADO)
+  </ResponseField>
+  
+  <ResponseField name="cantidadFormateada" type="string">
+    Formatted amount with +/- prefix and € symbol (e.g., "+10.00€", "-5.50€")
+  </ResponseField>
+  
+  <ResponseField name="estado" type="string">
+    Transaction status (always "Completado" for completed transactions)
+  </ResponseField>
+  
+  <ResponseField name="tiempo" type="string">
+    Transaction date in ISO format (YYYY-MM-DD)
+  </ResponseField>
+</ResponseField>
+
+### Status Codes
+
+- **200 OK** - Wallet information retrieved successfully
+- **400 Bad Request** - Error retrieving wallet data
+
+<RequestExample>
+
+```bash cURL
+curl -X GET https://api.imirly.com/api/v1/users/wallet \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200 OK
+{
+  "disponible": 150.50,
+  "pendiente": 45.00,
+  "esteMes": 200.00,
+  "recientes": [
+    {
+      "titulo": "Ingreso de saldo",
+      "subTitulo": "INGRESO",
+      "cantidadFormateada": "+10.00€",
+      "estado": "Completado",
+      "tiempo": "2026-03-05"
+    },
+    {
+      "titulo": "Retirada a cuenta bancaria",
+      "subTitulo": "RETIRO",
+      "cantidadFormateada": "-10.00€",
+      "estado": "Completado",
+      "tiempo": "2026-03-04"
+    }
+  ]
+}
+```
+
+</ResponseExample>
+
+---
+
+## Deposit Funds
+
+<api>POST /api/v1/users/saldo/ingresar</api>
+
+Deposit 10€ into the user's virtual wallet. This endpoint simulates a payment transaction (real bank integration pending).
+
+### Authentication
+
+Requires JWT authentication. User is automatically identified from the token.
+
+### Response
+
+Returns a success message in JSON format.
+
+### Status Codes
+
+- **200 OK** - Funds deposited successfully
+- **400 Bad Request** - Error processing deposit
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://api.imirly.com/api/v1/users/saldo/ingresar \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.imirly.com/api/v1/users/saldo/ingresar', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${token}`
+  }
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200 OK
+{
+  "message": "Saldo ingresado correctamente"
+}
+```
+
+```json 400 Bad Request
+{
+  "error": "Error al procesar el ingreso"
+}
+```
+
+</ResponseExample>
+
+---
+
+## Withdraw Funds
+
+<api>POST /api/v1/users/saldo/retirar</api>
+
+Withdraw 10€ from the user's virtual wallet to their bank account. This endpoint simulates a bank transfer (real bank integration pending).
+
+### Authentication
+
+Requires JWT authentication. User is automatically identified from the token.
+
+### Response
+
+Returns a success message in JSON format.
+
+### Status Codes
+
+- **200 OK** - Funds withdrawn successfully
+- **400 Bad Request** - Error processing withdrawal (e.g., insufficient balance)
+
+<RequestExample>
+
+```bash cURL
+curl -X POST https://api.imirly.com/api/v1/users/saldo/retirar \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.imirly.com/api/v1/users/saldo/retirar', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${token}`
+  }
+});
+```
+
+```python Python
+import requests
+
+url = 'https://api.imirly.com/api/v1/users/saldo/retirar'
+headers = {'Authorization': f'Bearer {token}'}
+
+response = requests.post(url, headers=headers)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json 200 OK
+{
+  "message": "Saldo retirado correctamente"
+}
+```
+
+```json 400 Bad Request
+{
+  "error": "Saldo insuficiente"
+}
+```
+
+</ResponseExample>
+
+## Transaction Types
+
+The wallet system tracks the following transaction types:
+
+- **INGRESO** - Deposit into wallet
+- **RETIRO** - Withdrawal to bank account
+- **SERVICIO_PAGADO** - Payment for a service (as client)
+- **SERVICIO_COBRADO** - Payment received for a service (as provider)
+
+## Notes
+
+- Currently, deposits and withdrawals are fixed at 10€ per transaction
+- Real bank integration is planned for future releases
+- All transactions are logged with timestamps and descriptions
+- Pending balance is calculated from active service contracts in states: PAGADO, EN_CURSO, or REVISION_PENDIENTE

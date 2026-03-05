@@ -1,0 +1,136 @@
+---
+title: "Send Message"
+api: "POST /api/v1/mensajes"
+description: "Send a message between users within the context of a service request"
+---
+
+## Overview
+
+The messaging system allows communication between users (clients and professionals) within the context of service requests. Messages can be of different types to support the negotiation and service delivery workflow.
+
+## Message Types
+
+Messages support the following types via the `TipoMensaje` enum:
+
+- `TEXTO` - Regular text message (default)
+- `PROPUESTA_PRECIO` - Price proposal from professional
+- `PRESUPUESTO_ACEPTADO` - Budget accepted by client
+- `PRESUPUESTO_RECHAZADO` - Budget rejected by client
+- `PAGO_REALIZADO` - Payment completed notification
+- `TRABAJO_FINALIZADO` - Work finished by professional
+- `SERVICIO_COMPLETADO` - Service marked as completed
+- `SERVICIO_RECHAZADO` - Service rejected
+- `VALORACION` - Rating/review message
+
+## Request Body
+
+<ParamField body="receptorId" type="string" format="uuid" required>
+  The UUID of the user receiving the message
+</ParamField>
+
+<ParamField body="solicitudId" type="string" format="uuid" required>
+  The UUID of the service request (solicitud) this message is associated with. Messages are always linked to a specific service request for context.
+</ParamField>
+
+<ParamField body="contenido" type="string" required>
+  The message content/text
+</ParamField>
+
+<ParamField body="tipo" type="string" default="TEXTO">
+  The message type. One of: `TEXTO`, `PROPUESTA_PRECIO`, `PRESUPUESTO_ACEPTADO`, `PRESUPUESTO_RECHAZADO`, `PAGO_REALIZADO`, `TRABAJO_FINALIZADO`, `SERVICIO_COMPLETADO`, `SERVICIO_RECHAZADO`, `VALORACION`
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string" format="uuid">
+  Unique identifier for the message
+</ResponseField>
+
+<ResponseField name="remitenteId" type="string" format="uuid">
+  UUID of the sender (extracted from JWT authentication)
+</ResponseField>
+
+<ResponseField name="receptorId" type="string" format="uuid">
+  UUID of the recipient
+</ResponseField>
+
+<ResponseField name="solicitudId" type="string" format="uuid">
+  UUID of the associated service request
+</ResponseField>
+
+<ResponseField name="contenido" type="string">
+  The message content
+</ResponseField>
+
+<ResponseField name="tipo" type="string">
+  The message type
+</ResponseField>
+
+<ResponseField name="timestamp" type="string" format="date-time">
+  When the message was sent (ISO 8601 format)
+</ResponseField>
+
+<ResponseField name="leido" type="boolean">
+  Whether the message has been read by the recipient (always `false` for new messages)
+</ResponseField>
+
+## Authentication
+
+Requires a valid JWT token. The sender ID (`remitenteId`) is automatically extracted from the authenticated user's email in the token.
+
+<RequestExample>
+```bash cURL
+curl -X POST https://api.imirly.com/api/v1/mensajes \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "receptorId": "550e8400-e29b-41d4-a716-446655440001",
+    "solicitudId": "660e8400-e29b-41d4-a716-446655440002",
+    "contenido": "Hello, I am interested in your service request.",
+    "tipo": "TEXTO"
+  }'
+```
+
+```bash Send Price Proposal
+curl -X POST https://api.imirly.com/api/v1/mensajes \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "receptorId": "550e8400-e29b-41d4-a716-446655440001",
+    "solicitudId": "660e8400-e29b-41d4-a716-446655440002",
+    "contenido": "I can complete this work for 250€",
+    "tipo": "PROPUESTA_PRECIO"
+  }'
+```
+</RequestExample>
+
+<ResponseExample>
+```json 201 Created
+{
+  "id": "770e8400-e29b-41d4-a716-446655440003",
+  "remitenteId": "440e8400-e29b-41d4-a716-446655440000",
+  "receptorId": "550e8400-e29b-41d4-a716-446655440001",
+  "solicitudId": "660e8400-e29b-41d4-a716-446655440002",
+  "contenido": "Hello, I am interested in your service request.",
+  "tipo": "TEXTO",
+  "timestamp": "2026-03-05T14:30:00.123456",
+  "leido": false
+}
+```
+
+```json 400 Bad Request
+"Usuario no encontrado"
+```
+</ResponseExample>
+
+## Integration with Service Requests
+
+Messages are always associated with a service request (`solicitudId`). This creates a structured communication channel where:
+
+1. Clients post service requests (solicitudes)
+2. Professionals respond with interest and price proposals
+3. Negotiation happens through typed messages
+4. Payment and service completion are tracked via message types
+5. Final ratings are exchanged
+
+This ensures all communication is contextual and traceable to specific service agreements.

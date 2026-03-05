@@ -1,0 +1,166 @@
+---
+title: 'Received Requests'
+api: 'GET /api/v1/solicitudes/proveedor'
+description: 'Get all service requests received by the authenticated professional'
+---
+
+This endpoint retrieves all service requests (solicitudes) that the authenticated user has received as a professional/provider. It returns all requests from clients who want to hire services from the professional's listings.
+
+## Authentication
+
+Requires JWT authentication. The professional's ID is automatically extracted from the security token.
+
+## Query Parameters
+
+No query parameters required. All requests for the authenticated professional are returned.
+
+## Response
+
+Returns an array of solicitud objects:
+
+<ResponseField name="[]" type="array">
+  Array of service request objects received by the professional
+  
+  <ResponseField name="id" type="string">
+    UUID of the solicitud
+  </ResponseField>
+  
+  <ResponseField name="clienteId" type="string">
+    UUID of the client who made the request
+  </ResponseField>
+  
+  <ResponseField name="proveedorId" type="string">
+    UUID of the professional (will match authenticated user)
+  </ResponseField>
+  
+  <ResponseField name="anuncioId" type="string">
+    UUID of the professional's listing this request is for
+  </ResponseField>
+  
+  <ResponseField name="estado" type="string">
+    Current status: `PENDIENTE`, `ACEPTADO`, `EN_CURSO`, `COMPLETADO`, `RECHAZADO`, `PENDIENTE_PAGO`, `PAGADO`, or `REVISION_PENDIENTE`
+  </ResponseField>
+  
+  <ResponseField name="detallesSolicitud" type="string">
+    Request details from the client
+  </ResponseField>
+  
+  <ResponseField name="precioAcordado" type="number">
+    Agreed price (null if not yet proposed)
+  </ResponseField>
+  
+  <ResponseField name="fechaCreacion" type="string">
+    Creation timestamp (ISO 8601 format)
+  </ResponseField>
+  
+  <ResponseField name="nombreProveedor" type="string">
+    Name of the professional
+  </ResponseField>
+  
+  <ResponseField name="nombreCliente" type="string">
+    Name of the client who made the request
+  </ResponseField>
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X GET https://api.imirly.com/api/v1/solicitudes/proveedor \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+## Example Response
+
+```json
+[
+  {
+    "id": "111a2222-b33c-44d5-e666-777788889999",
+    "clienteId": "456e7890-e12b-34d5-c678-426614174222",
+    "proveedorId": "789e0123-e45b-67d8-e901-426614174333",
+    "anuncioId": "123e4567-e89b-12d3-a456-426614174000",
+    "estado": "PENDIENTE",
+    "detallesSolicitud": "Necesito un fontanero urgente para reparar una fuga grande",
+    "precioAcordado": null,
+    "fechaCreacion": "2026-03-05T14:20:00",
+    "nombreProveedor": "Juan García",
+    "nombreCliente": "María López"
+  },
+  {
+    "id": "222b3333-c44d-55e6-f777-888899990000",
+    "clienteId": "aaa11111-b22b-33c3-d444-555566667777",
+    "proveedorId": "789e0123-e45b-67d8-e901-426614174333",
+    "anuncioId": "bbb22222-c33c-44d4-e555-666677778888",
+    "estado": "PAGADO",
+    "detallesSolicitud": "Instalación de calentador de agua",
+    "precioAcordado": 200.00,
+    "fechaCreacion": "2026-03-03T11:45:00",
+    "nombreProveedor": "Juan García",
+    "nombreCliente": "Pedro Sánchez"
+  },
+  {
+    "id": "333c4444-d55e-66f7-g888-999000111222",
+    "clienteId": "ccc33333-d44d-55e5-f666-777788889999",
+    "proveedorId": "789e0123-e45b-67d8-e901-426614174333",
+    "anuncioId": "ddd44444-e55e-66f6-g777-888899990000",
+    "estado": "REVISION_PENDIENTE",
+    "detallesSolicitud": "Reparación de grifos que gotean",
+    "precioAcordado": 75.50,
+    "fechaCreacion": "2026-03-01T09:30:00",
+    "nombreProveedor": "Juan García",
+    "nombreCliente": "Laura Fernández"
+  }
+]
+```
+
+## Status Codes
+
+- `200 OK` - Successfully retrieved requests
+- `401 Unauthorized` - Missing or invalid JWT token
+- `500 Internal Server Error` - Server error
+
+## Use Cases
+
+This endpoint is useful for professionals to:
+
+- **Inbox Management** - View all incoming service requests
+- **Accept/Reject** - See pending requests that need a response
+- **Price Proposals** - Find accepted requests where you need to propose pricing
+- **Work Tracking** - Monitor jobs in progress (PAGADO status)
+- **Completion** - Track jobs ready to mark as complete
+- **Revenue** - See completed jobs and earnings
+
+## Professional Workflow
+
+A typical professional workflow using this endpoint:
+
+1. **Check for new requests** - Filter by `PENDIENTE` status
+2. **Accept or reject** - Use [Change Status](/api/contracts/change-status) to respond
+3. **Propose pricing** - Change status to `PENDIENTE_PAGO` with price
+4. **Wait for payment** - Client uses [Payment](/api/contracts/payment) endpoint
+5. **Perform work** - After payment, status is `PAGADO`
+6. **Mark complete** - Change to `REVISION_PENDIENTE` when done
+7. **Receive payment** - Client validates and status becomes `COMPLETADO`
+
+## Filtering Examples
+
+```javascript
+// New requests needing response
+const pendingRequests = requests.filter(r => r.estado === 'PENDIENTE');
+
+// Active jobs (payment received, work in progress)
+const activeJobs = requests.filter(r => r.estado === 'PAGADO');
+
+// Jobs awaiting client validation
+const awaitingValidation = requests.filter(r => r.estado === 'REVISION_PENDIENTE');
+
+// Completed jobs
+const completed = requests.filter(r => r.estado === 'COMPLETADO');
+
+// Calculate total earnings from completed jobs
+const totalEarnings = completed.reduce((sum, r) => sum + (r.precioAcordado || 0), 0);
+```
+
+## Related Endpoints
+
+- [Change Status](/api/contracts/change-status) - Accept, reject, or update request status
+- [My Requests](/api/contracts/my-requests) - View requests you've made as a client

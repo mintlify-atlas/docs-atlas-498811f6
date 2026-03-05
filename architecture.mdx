@@ -1,0 +1,735 @@
+---
+title: Architecture
+description: Deep dive into iMirly's hexagonal architecture implementation and module structure
+---
+
+# Architecture Overview
+
+iMirly follows **Hexagonal Architecture** (also known as Ports and Adapters), a design pattern that completely decouples business logic from external dependencies like databases, frameworks, and UI. This ensures the domain remains pure, testable, and framework-agnostic.
+
+## Why Hexagonal Architecture?
+
+Traditional layered architectures tightly couple business logic to infrastructure concerns. Hexagonal architecture inverts these dependencies:
+
+<CardGroup cols={2}>
+  <Card title="Traditional Layered" icon="layer-group">
+    Business logic depends on database and framework implementations. Hard to test, hard to change.
+  </Card>
+  <Card title="Hexagonal (Ports & Adapters)" icon="hexagon">
+    Business logic defines interfaces (ports). Infrastructure implements them (adapters). Easy to test, swap implementations.
+  </Card>
+</CardGroup>
+
+### Core Principles
+
+1. **Domain Independence:** Business logic has zero dependencies on Spring, JPA, or any external library
+2. **Inversion of Control:** Domain defines interfaces (ports), infrastructure implements them
+3. **Testability:** Pure domain logic can be tested without databases or frameworks
+4. **Flexibility:** Swap database, framework, or UI without touching business rules
+
+## High-Level Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                     Android Frontend                         │
+│            (Kotlin + Jetpack Compose)                       │
+│                                                              │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐                 │
+│  │ UI Views │→ │ViewModels│→ │ Retrofit │                 │
+│  └──────────┘  └──────────┘  └─────┬────┘                 │
+└────────────────────────────────────┼──────────────────────┘
+                                      │ HTTP/JSON
+                                      ↓
+┌─────────────────────────────────────────────────────────────┐
+│              Spring Boot Backend (Java 21)                   │
+│                                                              │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │           INFRASTRUCTURE LAYER                       │   │
+│  │  (Adapters - Input & Output)                        │   │
+│  │                                                      │   │
+│  │  INPUT (Driving)        OUTPUT (Driven)             │   │
+│  │  ┌──────────────┐      ┌──────────────┐            │   │
+│  │  │ REST         │      │ JPA          │            │   │
+│  │  │ Controllers  │      │ Repositories │            │   │
+│  │  │              │      │              │            │   │
+│  │  │ JWT Filters  │      │ Security     │            │   │
+│  │  └──────┬───────┘      └──────▲───────┘            │   │
+│  └─────────┼────────────────────┼──────────────────────┘   │
+│            │                    │                          │
+│            ↓ uses InPorts       │ implements OutPorts      │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │         APPLICATION LAYER                            │   │
+│  │  (Use Cases / Services)                             │   │
+│  │                                                      │   │
+│  │  ┌──────────────────┐  ┌──────────────────┐        │   │
+│  │  │ RegisterUser     │  │ CreateAnuncio    │        │   │
+│  │  │ Service          │  │ Service          │        │   │
+│  │  │                  │  │                  │        │   │
+│  │  │ implements       │  │ implements       │        │   │
+│  │  │ RegisterUserUse  │  │ ManageAnuncio    │        │   │
+│  │  │ Case (InPort)    │  │ UseCase (InPort) │        │   │
+│  │  └────────┬─────────┘  └────────┬─────────┘        │   │
+│  └───────────┼──────────────────────┼──────────────────┘   │
+│              │ uses Domain          │                      │
+│              ↓                      ↓                      │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │            DOMAIN LAYER                              │   │
+│  │  (Pure Business Logic - No Dependencies)            │   │
+│  │                                                      │   │
+│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐          │   │
+│  │  │   User   │  │ Anuncio  │  │ Solicitud│          │   │
+│  │  │          │  │ Servicio │  │ Contrato │          │   │
+│  │  │ - saldo  │  │          │  │          │          │   │
+│  │  │ + restar │  │ + pausar │  │ + aceptar│          │   │
+│  │  │   Saldo()│  │ Anuncio()│  │()        │          │   │
+│  │  └──────────┘  └──────────┘  └──────────┘          │   │
+│  │                                                      │   │
+│  │  ┌─────────────────────────────────────────┐        │   │
+│  │  │ PORTS (Interfaces)                      │        │   │
+│  │  │                                         │        │   │
+│  │  │ InPorts          OutPorts              │        │   │
+│  │  │ (Driven by UI)   (Drive Infrastructure)│        │   │
+│  │  └─────────────────────────────────────────┘        │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                              │
+└──────────────────────────┬───────────────────────────────────┘
+                           │
+                           ↓
+                  ┌─────────────────┐
+                  │   PostgreSQL    │
+                  │   Database      │
+                  └─────────────────┘
+```
+
+## Module Structure
+
+The backend is organized into four bounded contexts (modules), each following hexagonal architecture:
+
+```
+backend/src/main/java/tfg/imirly/
+├── auth/          # User authentication and wallet management
+├── catalog/       # Service listings and categories
+├── contracting/   # Contract lifecycle and payments
+└── messages/      # Real-time chat and proposals
+```
+
+### Module Anatomy
+
+Every module follows the same three-layer structure:
+
+```
+module/
+├── domain/              # INNER LAYER - Pure business logic
+│   ├── model/          # Domain entities (User, AnuncioServicio, etc.)
+│   └── port/
+│       └── out/        # OutPorts: Interfaces the domain needs (e.g., UserRepositoryPort)
+├── application/         # MIDDLE LAYER - Use cases
+│   ├── port/
+│   │   └── in/         # InPorts: Use case interfaces (e.g., RegisterUserUseCase)
+│   └── service/        # Service implementations (execute business logic)
+└── infrastructure/      # OUTER LAYER - Adapters
+    ├── input/          # Driving adapters (REST controllers, security filters)
+    │   └── rest/
+    │       ├── Controller.java
+    │       └── dto/    # Request/Response DTOs
+    └── output/         # Driven adapters (JPA repos, external APIs)
+        └── persistence/
+            ├── entity/        # JPA entities
+            ├── repository/    # Spring Data repositories
+            └── RepositoryAdapter.java  # Implements domain OutPorts
+```
+
+<Note>
+  **Key Insight:** Dependencies always point inward. Infrastructure depends on Application, Application depends on Domain. Domain depends on NOTHING.
+</Note>
+
+## Layer Deep Dive
+
+### 1. Domain Layer (Core Business Logic)
+
+The heart of the application. Contains:
+
+#### Domain Models
+
+Pure Java classes with business logic and zero framework dependencies:
+
+```java
+// auth/domain/model/User.java
+package tfg.imirly.auth.domain.model;
+
+import lombok.Getter;
+import lombok.Setter;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Getter
+@Setter
+public class User {
+    private UUID id;
+    private String nombre;
+    private String email;
+    private String passwordHash;
+    private UserType tipo;  // CLIENTE or PROFESIONAL
+    private String documentoIdentidad;
+    private boolean verificado;
+    private LocalDateTime fechaRegistro;
+    
+    // Virtual wallet
+    private Double saldo;
+    private Double puntuacionTotal;
+    private Integer numeroValoraciones;
+    
+    // Business logic methods
+    public void restarSaldo(Double cantidad) {
+        if (cantidad == null || cantidad <= 0) {
+            throw new IllegalArgumentException("Amount must be greater than zero.");
+        }
+        this.saldo -= cantidad;
+    }
+    
+    public void sumarSaldo(Double cantidad) {
+        if (cantidad == null || cantidad <= 0) {
+            throw new IllegalArgumentException("Amount must be greater than zero.");
+        }
+        this.saldo += cantidad;
+    }
+    
+    public Double getValoracionMedia() {
+        if (numeroValoraciones == null || numeroValoraciones == 0)
+            return 0.0;
+        return Math.round((puntuacionTotal / numeroValoraciones) * 10.0) / 10.0;
+    }
+}
+```
+
+<Warning>
+  Notice: No `@Entity`, no `@Table`, no Spring annotations. This is pure business logic.
+</Warning>
+
+Another example from the contracting module:
+
+```java
+// contracting/domain/model/SolicitudContrato.java
+public class SolicitudContrato {
+    private UUID id;
+    private UUID clienteId;
+    private UUID proveedorId;
+    private UUID anuncioId;
+    private EstadoSolicitud estado;
+    private Double precioAcordado;
+    private LocalDateTime fechaCreacion;
+    
+    // Business rule: only accept pending requests
+    public void aceptar() {
+        if (this.estado == EstadoSolicitud.PENDIENTE) {
+            this.estado = EstadoSolicitud.ACEPTADO;
+        } else {
+            throw new IllegalStateException("Only pending requests can be accepted.");
+        }
+    }
+    
+    // Business rule: provider proposes price
+    public void proponerPrecio(Double precio) {
+        this.precioAcordado = precio;
+        this.estado = EstadoSolicitud.PENDIENTE_PAGO;
+    }
+    
+    // Business rule: client validates work quality
+    public void validarTrabajo(boolean esBueno) {
+        if (esBueno) {
+            this.estado = EstadoSolicitud.COMPLETADO; // Provider receives payment
+        } else {
+            this.estado = EstadoSolicitud.PAGADO; // Returns to in-progress for fixes
+        }
+    }
+}
+```
+
+#### OutPorts (Interfaces Defined by Domain)
+
+The domain declares what it needs from the outside world:
+
+```java
+// auth/domain/port/out/UserRepositoryPort.java
+package tfg.imirly.auth.domain.port.out;
+
+import tfg.imirly.auth.domain.model.User;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface UserRepositoryPort {
+    User save(User user);
+    Optional<User> findByEmail(String email);
+    Optional<User> findById(UUID id);
+    boolean existsByEmail(String email);
+}
+```
+
+```java
+// auth/domain/port/out/PasswordEncoderPort.java
+public interface PasswordEncoderPort {
+    String encode(String rawPassword);
+    boolean matches(String rawPassword, String encodedPassword);
+}
+```
+
+<Note>
+  These are **interfaces**, not implementations. The domain doesn't care if you use BCrypt, Argon2, or MD5 (please don't). It just needs password encoding.
+</Note>
+
+### 2. Application Layer (Use Cases)
+
+Orchestrates domain logic to fulfill specific use cases.
+
+#### InPorts (Use Case Interfaces)
+
+Define what the application can do:
+
+```java
+// auth/application/port/in/RegisterUserUseCase.java
+package tfg.imirly.auth.application.port.in;
+
+import tfg.imirly.auth.domain.model.User;
+
+public interface RegisterUserUseCase {
+    User registerUser(RegisterUserCommand command);
+}
+```
+
+```java
+// auth/application/port/in/RegisterUserCommand.java
+public class RegisterUserCommand {
+    private final String nombre;
+    private final String email;
+    private final String rawPassword;
+    private final UserType tipo;
+    private final String documentoIdentidad;
+    
+    // Constructor, getters
+}
+```
+
+#### Services (Use Case Implementations)
+
+Execute business logic by coordinating domain objects and ports:
+
+```java
+// auth/application/service/RegisterUserService.java
+package tfg.imirly.auth.application.service;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import tfg.imirly.auth.application.port.in.RegisterUserCommand;
+import tfg.imirly.auth.application.port.in.RegisterUserUseCase;
+import tfg.imirly.auth.domain.model.User;
+import tfg.imirly.auth.domain.port.out.PasswordEncoderPort;
+import tfg.imirly.auth.domain.port.out.UserRepositoryPort;
+
+@Service
+@RequiredArgsConstructor
+public class RegisterUserService implements RegisterUserUseCase {
+    
+    private final UserRepositoryPort userRepository;
+    private final PasswordEncoderPort passwordEncoder;
+    
+    @Override
+    public User registerUser(RegisterUserCommand command) {
+        // Business rule: email must be unique
+        if (userRepository.existsByEmail(command.getEmail())) {
+            throw new IllegalArgumentException("Email already registered");
+        }
+        
+        // Hash the password
+        String hashedPassword = passwordEncoder.encode(command.getRawPassword());
+        
+        // Create domain object
+        User newUser = new User(
+            command.getNombre(),
+            command.getEmail(),
+            hashedPassword,
+            command.getTipo(),
+            command.getDocumentoIdentidad()
+        );
+        
+        // Persist via port
+        return userRepository.save(newUser);
+    }
+}
+```
+
+<Note>
+  The service depends on **ports** (`UserRepositoryPort`, `PasswordEncoderPort`), not concrete implementations. Spring's dependency injection provides the adapters at runtime.
+</Note>
+
+### 3. Infrastructure Layer (Adapters)
+
+Connects the domain to the real world.
+
+#### Input Adapters (Driving - REST Controllers)
+
+Receive requests from the outside world and invoke use cases:
+
+```java
+// auth/infrastructure/input/rest/AuthController.java
+package tfg.imirly.auth.infrastructure.input.rest;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import tfg.imirly.auth.application.port.in.*;
+import tfg.imirly.auth.domain.model.User;
+import tfg.imirly.auth.domain.model.UserType;
+import tfg.imirly.auth.infrastructure.input.rest.dto.*;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+    
+    private final RegisterUserUseCase registerUserUseCase;
+    private final LoginUserUseCase loginUserUseCase;
+    
+    @PostMapping("/register")
+    public ResponseEntity<?> registerUser(@RequestBody RegisterUserRequest request) {
+        try {
+            // Map DTO to Command
+            RegisterUserCommand command = new RegisterUserCommand(
+                request.getNombre(),
+                request.getEmail(),
+                request.getRawPassword(),
+                UserType.valueOf(request.getTipoUsuario().toUpperCase()),
+                request.getDocumentoIdentidad()
+            );
+            
+            // Execute use case
+            User newUser = registerUserUseCase.registerUser(command);
+            
+            return ResponseEntity.status(HttpStatus.CREATED)
+                .body("Usuario registrado con ID: " + newUser.getId());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(e.getMessage());
+        }
+    }
+    
+    @PostMapping("/login")
+    public ResponseEntity<?> loginUser(@RequestBody LoginUserRequest request) {
+        try {
+            LoginUserCommand command = new LoginUserCommand(
+                request.getEmail(),
+                request.getRawPassword()
+            );
+            
+            String token = loginUserUseCase.login(command);
+            return ResponseEntity.ok(token);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(e.getMessage());
+        }
+    }
+}
+```
+
+#### Output Adapters (Driven - JPA Repositories)
+
+Implement domain OutPorts using Spring Data JPA:
+
+```java
+// auth/infrastructure/output/persistence/UserRepositoryAdapter.java
+package tfg.imirly.auth.infrastructure.output.persistence;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import tfg.imirly.auth.domain.model.User;
+import tfg.imirly.auth.domain.port.out.UserRepositoryPort;
+import tfg.imirly.auth.infrastructure.output.persistence.entity.UserEntity;
+import tfg.imirly.auth.infrastructure.output.persistence.repository.SpringDataUserRepository;
+
+import java.util.Optional;
+import java.util.UUID;
+
+@Component
+@RequiredArgsConstructor
+public class UserRepositoryAdapter implements UserRepositoryPort {
+    
+    private final SpringDataUserRepository springDataRepo;
+    private final UserMapper mapper;
+    
+    @Override
+    public User save(User user) {
+        UserEntity entity = mapper.toEntity(user);
+        UserEntity saved = springDataRepo.save(entity);
+        return mapper.toDomain(saved);
+    }
+    
+    @Override
+    public Optional<User> findByEmail(String email) {
+        return springDataRepo.findByEmail(email)
+            .map(mapper::toDomain);
+    }
+    
+    @Override
+    public Optional<User> findById(UUID id) {
+        return springDataRepo.findById(id)
+            .map(mapper::toDomain);
+    }
+    
+    @Override
+    public boolean existsByEmail(String email) {
+        return springDataRepo.existsByEmail(email);
+    }
+}
+```
+
+The adapter translates between domain models and JPA entities:
+
+```java
+// auth/infrastructure/output/persistence/entity/UserEntity.java
+@Entity
+@Table(name = "usuarios")
+@Getter
+@Setter
+public class UserEntity {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    @Column(nullable = false)
+    private String nombre;
+    
+    @Column(unique = true, nullable = false)
+    private String email;
+    
+    @Column(nullable = false)
+    private String passwordHash;
+    
+    @Enumerated(EnumType.STRING)
+    private UserType tipo;
+    
+    private String documentoIdentidad;
+    private boolean verificado;
+    private LocalDateTime fechaRegistro;
+    private Double saldo;
+    private Double puntuacionTotal;
+    private Integer numeroValoraciones;
+}
+```
+
+## Module Breakdown
+
+### Auth Module
+
+**Purpose:** User registration, authentication, profile management, and virtual wallet
+
+**Domain Models:**
+- `User` - User accounts with wallet and ratings
+- `UserType` - Enum: CLIENTE, PROFESIONAL
+
+**Key Use Cases:**
+- `RegisterUserUseCase` - Create new user accounts
+- `LoginUserUseCase` - Authenticate and issue JWT tokens
+- `EditProfileUseCase` - Update user information
+- `ChangePasswordUseCase` - Secure password updates
+
+**API Endpoints:**
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/login`
+- `GET /api/v1/users/profile`
+- `PUT /api/v1/users/profile`
+- `GET /api/v1/users/saldo`
+
+### Catalog Module
+
+**Purpose:** Service listing management and discovery
+
+**Domain Models:**
+- `Categoria` - Main service categories (Hogar, Belleza, etc.)
+- `Subcategoria` - Subcategories (Electricista, Fontanería, etc.)
+- `AnuncioServicio` - Service listings with pricing and location
+- `Favorito` - User's saved listings
+
+**Key Use Cases:**
+- `GetCatalogUseCase` - Fetch categories and subcategories
+- `ManageAnuncioUseCase` - Create, update, pause listings
+- `ManageFavoritoUseCase` - Save/remove favorite listings
+
+**API Endpoints:**
+- `GET /api/v1/catalog/categorias`
+- `GET /api/v1/catalog/subcategorias/{categoriaId}`
+- `POST /api/v1/anuncios`
+- `GET /api/v1/anuncios/{id}`
+- `POST /api/v1/favoritos/{anuncioId}`
+
+### Contracting Module
+
+**Purpose:** Contract lifecycle, budget proposals, and escrow payments
+
+**Domain Models:**
+- `SolicitudContrato` - Service request and contract
+- `EstadoSolicitud` - Enum: PENDIENTE, ACEPTADO, PENDIENTE_PAGO, PAGADO, EN_CURSO, REVISION_PENDIENTE, COMPLETADO
+
+**Key Business Rules:**
+1. Client creates request → PENDIENTE
+2. Provider proposes price → PENDIENTE_PAGO
+3. Client pays → PAGADO (funds held in escrow)
+4. Provider marks complete → REVISION_PENDIENTE
+5. Client validates:
+   - Approves → COMPLETADO (funds released to provider)
+   - Rejects → PAGADO (back to in-progress)
+
+**API Endpoints:**
+- `POST /api/v1/solicitudes`
+- `GET /api/v1/solicitudes/cliente/{clienteId}`
+- `PUT /api/v1/solicitudes/{id}/proponer-precio`
+- `PUT /api/v1/solicitudes/{id}/pagar`
+- `PUT /api/v1/solicitudes/{id}/validar-trabajo`
+
+### Messages Module
+
+**Purpose:** Real-time chat and in-conversation budget proposals
+
+**Domain Models:**
+- `Mensaje` - Chat message
+- `TipoMensaje` - Enum: TEXTO, PROPUESTA_PRECIO, NOTIFICACION_ESTADO
+
+**Key Features:**
+- Link messages to specific `SolicitudContrato` via `solicitudId`
+- Different message types render as text bubbles or action cards
+- Read receipt tracking
+- Automatic timestamp assignment
+
+**API Endpoints:**
+- `POST /api/v1/mensajes`
+- `GET /api/v1/mensajes/conversacion/{solicitudId}`
+- `PUT /api/v1/mensajes/{id}/marcar-leido`
+
+## Cross-Cutting Concerns
+
+### Security (JWT Authentication)
+
+Implemented as an output adapter in the auth module:
+
+```java
+// auth/infrastructure/output/security/JwtAuthenticationFilter.java
+@Component
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    
+    private final TokenProviderPort tokenProvider;
+    private final UserRepositoryPort userRepository;
+    
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) {
+        // Extract token from Authorization header
+        String token = extractToken(request);
+        
+        if (token != null && tokenProvider.validateToken(token)) {
+            String userEmail = tokenProvider.getEmailFromToken(token);
+            
+            // Load user and set authentication context
+            userRepository.findByEmail(userEmail).ifPresent(user -> {
+                // Set Spring Security context
+            });
+        }
+        
+        filterChain.doFilter(request, response);
+    }
+}
+```
+
+### Database Seeding
+
+Automatic initialization on first startup:
+
+```java
+// config/DatabaseSeeder.java
+@Component
+public class DatabaseSeeder implements ApplicationListener<ApplicationReadyEvent> {
+    
+    @Override
+    @Transactional
+    public void onApplicationEvent(ApplicationReadyEvent event) {
+        // Check if already seeded
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM categoria", Integer.class
+        );
+        
+        if (count != null && count > 0) {
+            System.out.println("Database already seeded. Skipping.");
+            return;
+        }
+        
+        // Seed categories and subcategories
+        CategoriaEntity hogar = crearCategoria("Hogar", "hogar");
+        crearSubcategoria("Electricista", "hogar_electricista", hogar);
+        // ... more subcategories
+    }
+}
+```
+
+## Benefits of This Architecture
+
+<CardGroup cols={2}>
+  <Card title="Testability" icon="flask">
+    Test business logic without databases, frameworks, or external dependencies. Pure unit tests for domain.
+  </Card>
+  <Card title="Flexibility" icon="shuffle">
+    Swap PostgreSQL for MongoDB, Spring for Quarkus, REST for GraphQL - without touching business rules.
+  </Card>
+  <Card title="Maintainability" icon="wrench">
+    Clear separation of concerns. Know exactly where to add features or fix bugs.
+  </Card>
+  <Card title="Domain Focus" icon="bullseye">
+    Business logic is explicit, not scattered across controllers and repositories.
+  </Card>
+</CardGroup>
+
+## Data Flow Example: User Registration
+
+<Steps>
+  <Step title="Android App Sends Request">
+    ```kotlin
+    val request = RegisterUserRequest(
+        nombre = "John Doe",
+        email = "john@example.com",
+        rawPassword = "password123",
+        tipoUsuario = "cliente",
+        documentoIdentidad = "12345678A"
+    )
+    RetrofitClient.apiService.register(request)
+    ```
+  </Step>
+  
+  <Step title="REST Controller Receives (Infrastructure Input)">
+    `AuthController` maps DTO to `RegisterUserCommand` and calls `RegisterUserUseCase`
+  </Step>
+  
+  <Step title="Use Case Executes (Application Layer)">
+    `RegisterUserService` validates email uniqueness via `UserRepositoryPort`, hashes password via `PasswordEncoderPort`
+  </Step>
+  
+  <Step title="Domain Object Created">
+    Pure `User` domain object created with business rules applied (default saldo = 0.0, verificado = false)
+  </Step>
+  
+  <Step title="Persistence via Adapter (Infrastructure Output)">
+    `UserRepositoryAdapter` converts domain `User` to JPA `UserEntity` and saves to PostgreSQL
+  </Step>
+  
+  <Step title="Response Flows Back">
+    Saved `User` returned through layers, controller sends HTTP 201 with user ID
+  </Step>
+</Steps>
+
+## Further Reading
+
+<CardGroup cols={2}>
+  <Card title="Hexagonal Architecture" icon="book" href="https://alistair.cockburn.us/hexagonal-architecture/">
+    Original article by Alistair Cockburn
+  </Card>
+  <Card title="Ports and Adapters" icon="plug" href="https://herbertograca.com/2017/09/14/ports-adapters-architecture/">
+    Detailed explanation by Herberto Graca
+  </Card>
+</CardGroup>

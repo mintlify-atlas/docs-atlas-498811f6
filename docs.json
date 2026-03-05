@@ -1,122 +1,128 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "iMirly",
+  "theme": "almond",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#94cb04",
+    "light": "#545454",
+    "dark": "#94cb04"
   },
   "favicon": "/favicon.svg",
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/iMirly/iMirly"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/iMirly/iMirly"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
+              "introduction",
               "quickstart",
-              "development"
+              "architecture"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Android App",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "android/overview",
+              "android/installation",
+              "android/authentication",
+              "android/service-catalog",
+              "android/real-time-chat",
+              "android/contracts-payments"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Backend API",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "backend/overview",
+              "backend/hexagonal-architecture",
+              "backend/setup",
+              "backend/database",
+              "backend/security"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Core Features",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "features/real-time-messaging",
+              "features/budget-negotiation",
+              "features/virtual-wallet",
+              "features/task-management",
+              "features/rating-system"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "API Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Authentication",
             "pages": [
-              "api-reference/introduction"
+              "api/auth/register",
+              "api/auth/login"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "User Management",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "api/users/get-profile",
+              "api/users/edit-profile",
+              "api/users/change-password",
+              "api/users/wallet"
+            ]
+          },
+          {
+            "group": "Service Catalog",
+            "pages": [
+              "api/catalog/categories",
+              "api/catalog/list-services",
+              "api/catalog/service-details",
+              "api/catalog/search",
+              "api/catalog/favorites"
+            ]
+          },
+          {
+            "group": "Service Listings",
+            "pages": [
+              "api/listings/create",
+              "api/listings/update",
+              "api/listings/delete",
+              "api/listings/my-listings"
+            ]
+          },
+          {
+            "group": "Contracting",
+            "pages": [
+              "api/contracts/create-request",
+              "api/contracts/change-status",
+              "api/contracts/my-requests",
+              "api/contracts/received-requests",
+              "api/contracts/payment"
+            ]
+          },
+          {
+            "group": "Messaging",
+            "pages": [
+              "api/messages/send",
+              "api/messages/conversation",
+              "api/messages/delete"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

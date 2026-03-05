@@ -1,0 +1,186 @@
+---
+title: Introduction
+description: Welcome to iMirly - A modern marketplace connecting service providers and clients through real-time communication and secure payments
+---
+
+# Welcome to iMirly
+
+iMirly is a comprehensive service marketplace platform that brings together service providers and clients in a seamless, secure, and efficient ecosystem. Built with modern architecture and cutting-edge technologies, iMirly streamlines the entire service contracting lifecycle from discovery to completion.
+
+## What is iMirly?
+
+iMirly is a dual-platform application consisting of:
+
+<CardGroup cols={2}>
+  <Card title="Android Mobile App" icon="mobile">
+    Native Android application built with Jetpack Compose for an intuitive, modern user experience
+  </Card>
+  <Card title="Spring Boot Backend" icon="server">
+    Robust REST API powered by Java 21 and Spring Boot 4, following hexagonal architecture principles
+  </Card>
+</CardGroup>
+
+## Key Features
+
+### Real-Time Chat Communication
+
+Connect service providers and clients through an integrated messaging system that supports:
+
+- Text messages between parties
+- Budget proposal bubbles within conversations
+- Contract state notifications
+- Read receipts and message tracking
+
+```java
+public class Mensaje {
+    private UUID remitenteId;
+    private UUID receptorId;
+    private UUID solicitudId; // Links to contract negotiation
+    private String contenido;
+    private TipoMensaje tipo; // TEXT, PROPUESTA_PRECIO, etc.
+    private LocalDateTime timestamp;
+    private boolean leido;
+}
+```
+
+### Intelligent Budget System
+
+Streamlined proposal workflow integrated directly into the chat:
+
+<Steps>
+  <Step title="Service Request">
+    Client initiates a service request linked to a provider's listing
+  </Step>
+  <Step title="Price Proposal">
+    Provider reviews details and proposes a price within the chat
+  </Step>
+  <Step title="Client Approval">
+    Client reviews and accepts/rejects the proposal
+  </Step>
+  <Step title="Payment Escrow">
+    Funds are securely held in escrow upon acceptance
+  </Step>
+</Steps>
+
+### Virtual Wallet Integration
+
+Secure payment handling with an integrated wallet system:
+
+- Clients pay upfront when accepting budgets
+- Funds are held in escrow until service completion
+- Providers receive payment (minus platform commission) after client approval
+- Full transaction history tracking
+
+```java
+public void restarSaldo(Double cantidad) {
+    if (cantidad == null || cantidad <= 0) {
+        throw new IllegalArgumentException("Amount must be greater than zero.");
+    }
+    this.saldo -= cantidad;
+}
+
+public void sumarSaldo(Double cantidad) {
+    if (cantidad == null || cantidad <= 0) {
+        throw new IllegalArgumentException("Amount must be greater than zero.");
+    }
+    this.saldo += cantidad;
+}
+```
+
+### Dynamic Task Management
+
+Providers manage service delivery through status tracking:
+
+1. Mark work as "Completed" when finished
+2. Client reviews and either approves (releasing payment) or requests revisions
+3. Workflow returns to in-progress state if revisions needed
+
+<Note>
+  The contract lifecycle ensures both parties have clear visibility into service status and payment conditions at every step.
+</Note>
+
+### Bidirectional Rating System
+
+Build trust through transparent reviews:
+
+- 1-5 star ratings after service completion
+- Both clients and providers rate each other
+- Ratings feed into trust algorithm reflected in profiles
+- Average rating calculation with total review count
+
+```java
+public void addValoracion(Double nota) {
+    if (nota == null || nota < 0 || nota > 5)
+        throw new IllegalArgumentException("Invalid rating");
+    this.puntuacionTotal += nota;
+    this.numeroValoraciones++;
+}
+
+public Double getValoracionMedia() {
+    if (numeroValoraciones == null || numeroValoraciones == 0)
+        return 0.0;
+    return Math.round((puntuacionTotal / numeroValoraciones) * 10.0) / 10.0;
+}
+```
+
+## Platform Architecture
+
+iMirly is built on a foundation of modern, scalable technologies:
+
+### Frontend (Android)
+
+- **Language:** Kotlin
+- **UI Framework:** Jetpack Compose (100% declarative UI)
+- **Navigation:** Compose Navigation
+- **Networking:** Retrofit + OkHttp
+- **State Management:** ViewModels and Coroutines (`viewModelScope`)
+- **Authentication:** JWT token interceptors in HTTP headers
+
+### Backend (API Server)
+
+- **Core:** Java 21 + Spring Boot 4.0.3
+- **Architecture:** Hexagonal/Clean Architecture (Ports and Adapters)
+- **Persistence:** Spring Data JPA + Hibernate
+- **Database:** PostgreSQL 15
+- **Security:** Spring Security with stateful JWT filters and BCrypt password encoding
+- **Data Seeding:** Automated database seeders for instant development data
+
+<Warning>
+  iMirly is currently in MVP status. Features like real payment gateway integration (Stripe), WebSocket notifications, and interactive map filtering are planned for future releases.
+</Warning>
+
+## Service Categories
+
+The platform supports a comprehensive range of service categories:
+
+- **Home Services:** Electricians, plumbing, cleaning, painting, gardening, moving, appliance repair
+- **Beauty & Aesthetics:** Hairdressing, makeup, nails, facials, massage, hair removal
+- **Education & Classes:** Languages, music, dance, drawing, tutoring (elementary through high school)
+- **Care Services:** Childcare, elderly care
+- **Sports & Health:** Personal training, yoga, pilates, boxing, tennis, paddle
+- **Pet Services:** Walking, training, grooming, at-home care
+- **Events & Other:** Photography, videography, web development, IT support, social media, tattoo
+
+## Who Should Use iMirly?
+
+<CardGroup cols={2}>
+  <Card title="Service Providers" icon="briefcase">
+    Professionals looking to expand their client base, manage bookings, receive secure payments, and build reputation through reviews
+  </Card>
+  <Card title="Clients" icon="user">
+    Individuals seeking reliable service providers with transparent pricing, secure payment handling, and quality assurance through ratings
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+Ready to get started with iMirly?
+
+<CardGroup cols={2}>
+  <Card title="Quickstart Guide" icon="rocket" href="/quickstart">
+    Set up your development environment and run iMirly locally
+  </Card>
+  <Card title="Architecture Overview" icon="diagram-project" href="/architecture">
+    Understand the hexagonal architecture and module structure
+  </Card>
+</CardGroup>

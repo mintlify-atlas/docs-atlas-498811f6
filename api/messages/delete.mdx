@@ -1,0 +1,147 @@
+---
+title: "Delete Conversation"
+api: "DELETE /api/v1/mensajes/conversacion/{otroUsuarioId}"
+description: "Delete all messages in a conversation between the authenticated user and another user"
+---
+
+## Overview
+
+Permanently remove all messages exchanged between the authenticated user and the specified user. This action is irreversible.
+
+## Path Parameters
+
+<ParamField path="otroUsuarioId" type="string" format="uuid" required>
+  The UUID of the other user in the conversation to delete
+</ParamField>
+
+## Response
+
+Returns a `204 No Content` status on successful deletion with no response body.
+
+## Authentication
+
+Requires a valid JWT token. The authenticated user's ID is automatically extracted from the token. Only messages involving the authenticated user can be deleted.
+
+## Important Notes
+
+<Warning>
+  This operation is permanent and cannot be undone. All messages in the conversation will be removed from the system.
+</Warning>
+
+- Deletes messages in both directions (sent and received)
+- Does not affect the associated service requests (`solicitudId`)
+- Does not notify the other user of the deletion
+- Cannot be recovered after deletion
+
+## Use Cases
+
+- User wants to clear chat history
+- Privacy compliance (user data deletion)
+- Clean up old or spam conversations
+- Remove conversations after service completion
+
+<RequestExample>
+```bash cURL
+curl -X DELETE https://api.imirly.com/api/v1/mensajes/conversacion/550e8400-e29b-41d4-a716-446655440001 \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+</RequestExample>
+
+<ResponseExample>
+```json 204 No Content
+(empty response body)
+```
+
+```json 400 Bad Request
+"Usuario no encontrado"
+```
+</ResponseExample>
+
+## Workflow Example
+
+If you want to implement a "Delete Conversation" feature in your UI:
+
+```javascript JavaScript
+const deleteConversation = async (otherUserId) => {
+  // Show confirmation dialog first
+  const confirmed = confirm(
+    'Are you sure you want to delete this conversation? This action cannot be undone.'
+  );
+  
+  if (!confirmed) return;
+  
+  try {
+    const response = await fetch(
+      `https://api.imirly.com/api/v1/mensajes/conversacion/${otherUserId}`,
+      {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${authToken}`
+        }
+      }
+    );
+    
+    if (response.status === 204) {
+      console.log('Conversation deleted successfully');
+      // Redirect to conversations list or refresh UI
+    }
+  } catch (error) {
+    console.error('Failed to delete conversation:', error);
+  }
+};
+```
+
+```python Python
+import requests
+
+def delete_conversation(auth_token: str, other_user_id: str) -> bool:
+    """
+    Delete a conversation with another user.
+    
+    Args:
+        auth_token: JWT authentication token
+        other_user_id: UUID of the other user
+        
+    Returns:
+        True if deletion was successful, False otherwise
+    """
+    response = requests.delete(
+        f"https://api.imirly.com/api/v1/mensajes/conversacion/{other_user_id}",
+        headers={"Authorization": f"Bearer {auth_token}"}
+    )
+    
+    return response.status_code == 204
+```
+
+```java Java
+import java.net.http.*;
+import java.net.URI;
+
+public class MessageClient {
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final String authToken;
+    
+    public boolean deleteConversation(String otherUserId) {
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create("https://api.imirly.com/api/v1/mensajes/conversacion/" + otherUserId))
+            .header("Authorization", "Bearer " + authToken)
+            .DELETE()
+            .build();
+            
+        try {
+            HttpResponse<String> response = client.send(
+                request, 
+                HttpResponse.BodyHandlers.ofString()
+            );
+            return response.statusCode() == 204;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}
+```
+
+## Related Endpoints
+
+- [Send Message](/api/messages/send) - Send a new message
+- [Get Conversation](/api/messages/conversation) - Retrieve message history before deletion

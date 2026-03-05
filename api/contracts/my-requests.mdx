@@ -1,0 +1,152 @@
+---
+title: 'My Requests'
+api: 'GET /api/v1/solicitudes/cliente'
+description: 'Get all service requests created by the authenticated client'
+---
+
+This endpoint retrieves all service requests (solicitudes) that the authenticated user has created as a client. It returns the complete history of requests made to professionals.
+
+## Authentication
+
+Requires JWT authentication. The client ID is automatically extracted from the security token.
+
+## Query Parameters
+
+No query parameters required. All requests for the authenticated client are returned.
+
+## Response
+
+Returns an array of solicitud objects:
+
+<ResponseField name="[]" type="array">
+  Array of service request objects
+  
+  <ResponseField name="id" type="string">
+    UUID of the solicitud
+  </ResponseField>
+  
+  <ResponseField name="clienteId" type="string">
+    UUID of the client (will match authenticated user)
+  </ResponseField>
+  
+  <ResponseField name="proveedorId" type="string">
+    UUID of the professional
+  </ResponseField>
+  
+  <ResponseField name="anuncioId" type="string">
+    UUID of the listing
+  </ResponseField>
+  
+  <ResponseField name="estado" type="string">
+    Current status: `PENDIENTE`, `ACEPTADO`, `EN_CURSO`, `COMPLETADO`, `RECHAZADO`, `PENDIENTE_PAGO`, `PAGADO`, or `REVISION_PENDIENTE`
+  </ResponseField>
+  
+  <ResponseField name="detallesSolicitud" type="string">
+    Request details message
+  </ResponseField>
+  
+  <ResponseField name="precioAcordado" type="number">
+    Agreed price (null if not yet set)
+  </ResponseField>
+  
+  <ResponseField name="fechaCreacion" type="string">
+    Creation timestamp (ISO 8601 format)
+  </ResponseField>
+  
+  <ResponseField name="nombreProveedor" type="string">
+    Name of the professional
+  </ResponseField>
+  
+  <ResponseField name="nombreCliente" type="string">
+    Name of the client
+  </ResponseField>
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X GET https://api.imirly.com/api/v1/solicitudes/cliente \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+## Example Response
+
+```json
+[
+  {
+    "id": "987e6543-e21b-43d3-b654-426614174111",
+    "clienteId": "456e7890-e12b-34d5-c678-426614174222",
+    "proveedorId": "789e0123-e45b-67d8-e901-426614174333",
+    "anuncioId": "123e4567-e89b-12d3-a456-426614174000",
+    "estado": "PAGADO",
+    "detallesSolicitud": "Necesito un fontanero para reparar una fuga en el baño",
+    "precioAcordado": 85.50,
+    "fechaCreacion": "2026-03-05T10:30:00",
+    "nombreProveedor": "Juan García",
+    "nombreCliente": "María López"
+  },
+  {
+    "id": "abc12345-d67e-89f0-1234-567890abcdef",
+    "clienteId": "456e7890-e12b-34d5-c678-426614174222",
+    "proveedorId": "111e2222-e33b-44d5-e666-777788889999",
+    "anuncioId": "aaa11111-b22b-33c3-d444-555566667777",
+    "estado": "PENDIENTE",
+    "detallesSolicitud": "Quiero contratar servicio de limpieza para mi oficina",
+    "precioAcordado": null,
+    "fechaCreacion": "2026-03-04T15:20:00",
+    "nombreProveedor": "Ana Martínez",
+    "nombreCliente": "María López"
+  },
+  {
+    "id": "def98765-g43h-21i0-9876-fedcba098765",
+    "clienteId": "456e7890-e12b-34d5-c678-426614174222",
+    "proveedorId": "222e3333-f44c-55d6-g777-888899990000",
+    "anuncioId": "bbb22222-c33c-44d4-e555-666677778888",
+    "estado": "COMPLETADO",
+    "detallesSolicitud": "Necesito instalar nuevas ventanas",
+    "precioAcordado": 450.00,
+    "fechaCreacion": "2026-02-28T09:15:00",
+    "nombreProveedor": "Carlos Rodríguez",
+    "nombreCliente": "María López"
+  }
+]
+```
+
+## Status Codes
+
+- `200 OK` - Successfully retrieved requests
+- `401 Unauthorized` - Missing or invalid JWT token
+- `500 Internal Server Error` - Server error
+
+## Use Cases
+
+This endpoint is useful for:
+
+- **Client Dashboard** - Display all active and past service requests
+- **Status Tracking** - Monitor the progress of ongoing services
+- **History** - View completed and rejected requests
+- **Payments** - See which requests are pending payment
+- **Validation** - Find requests awaiting work validation
+
+## Filtering by Status
+
+The endpoint returns all requests regardless of status. Client applications can filter the results by `estado` field:
+
+```javascript
+// Filter for active requests
+const activeRequests = requests.filter(r => 
+  ['PENDIENTE', 'ACEPTADO', 'PAGADO', 'REVISION_PENDIENTE'].includes(r.estado)
+);
+
+// Filter for requests awaiting payment
+const needsPayment = requests.filter(r => r.estado === 'PENDIENTE_PAGO');
+
+// Filter for requests awaiting validation
+const needsValidation = requests.filter(r => r.estado === 'REVISION_PENDIENTE');
+```
+
+## Related Endpoints
+
+- [Create Request](/api/contracts/create-request) - Create a new service request
+- [Change Status](/api/contracts/change-status) - Update request status
+- [Payment](/api/contracts/payment) - Pay for a request

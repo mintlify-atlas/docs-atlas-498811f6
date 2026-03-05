@@ -1,0 +1,112 @@
+---
+title: 'Create Request'
+api: 'POST /api/v1/solicitudes'
+description: 'Create a new service request from a client to a professional'
+---
+
+This endpoint allows a client to create a new service request (solicitud) to contact a professional about a specific listing (anuncio). The request is automatically created with `PENDIENTE` (pending) status.
+
+## Authentication
+
+Requires JWT authentication. The client ID is automatically extracted from the security token.
+
+## Request Body
+
+<ParamField body="anuncioId" type="string" required>
+  UUID of the listing (anuncio) that the client wants to request services for
+</ParamField>
+
+<ParamField body="detalles" type="string" required>
+  Additional details or message from the client describing what they need
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string">
+  Unique identifier for the created solicitud
+</ResponseField>
+
+<ResponseField name="clienteId" type="string">
+  UUID of the client who created the request
+</ResponseField>
+
+<ResponseField name="proveedorId" type="string">
+  UUID of the professional who owns the listing
+</ResponseField>
+
+<ResponseField name="anuncioId" type="string">
+  UUID of the listing this request is for
+</ResponseField>
+
+<ResponseField name="estado" type="string">
+  Current status of the request. Will be `PENDIENTE` for new requests
+</ResponseField>
+
+<ResponseField name="detallesSolicitud" type="string">
+  The details message provided by the client
+</ResponseField>
+
+<ResponseField name="precioAcordado" type="number">
+  Agreed price (null until professional proposes a price)
+</ResponseField>
+
+<ResponseField name="fechaCreacion" type="string">
+  Timestamp when the request was created (ISO 8601 format)
+</ResponseField>
+
+<ResponseField name="nombreProveedor" type="string">
+  Name of the professional
+</ResponseField>
+
+<ResponseField name="nombreCliente" type="string">
+  Name of the client
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X POST https://api.imirly.com/api/v1/solicitudes \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "anuncioId": "123e4567-e89b-12d3-a456-426614174000",
+    "detalles": "Necesito un fontanero para reparar una fuga en el baño. ¿Podría venir mañana por la tarde?"
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "id": "987e6543-e21b-43d3-b654-426614174111",
+  "clienteId": "456e7890-e12b-34d5-c678-426614174222",
+  "proveedorId": "789e0123-e45b-67d8-e901-426614174333",
+  "anuncioId": "123e4567-e89b-12d3-a456-426614174000",
+  "estado": "PENDIENTE",
+  "detallesSolicitud": "Necesito un fontanero para reparar una fuga en el baño. ¿Podría venir mañana por la tarde?",
+  "precioAcordado": null,
+  "fechaCreacion": "2026-03-05T10:30:00",
+  "nombreProveedor": "Juan García",
+  "nombreCliente": "María López"
+}
+```
+
+## Status Codes
+
+- `201 Created` - Request successfully created
+- `400 Bad Request` - Invalid input data (e.g., invalid UUID format, missing required fields)
+- `401 Unauthorized` - Missing or invalid JWT token
+- `500 Internal Server Error` - Server error
+
+## Lifecycle
+
+After creation, the request enters the following lifecycle:
+
+1. **PENDIENTE** - Initial state (created here)
+2. **ACEPTADO** - Professional accepts the request
+3. **PENDIENTE_PAGO** - Professional proposes a price
+4. **PAGADO** - Client pays (money held in escrow)
+5. **REVISION_PENDIENTE** - Professional marks work as complete
+6. **COMPLETADO** - Client validates work and professional receives payment
+
+Alternatively, the professional can change status to **RECHAZADO** to reject the request.

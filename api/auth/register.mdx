@@ -1,0 +1,113 @@
+---
+title: 'Register User'
+api: 'POST /api/v1/auth/register'
+description: 'Create a new user account in the iMirly platform'
+---
+
+## Endpoint
+
+```http
+POST /api/v1/auth/register
+```
+
+Register a new user with email, password, and user type. The user type can be `CLIENTE` (client), `AUTONOMO` (freelancer), or `EMPRESA` (company). Upon successful registration, the user will receive a unique ID and start with a balance of 0.0 in their virtual wallet.
+
+## Request Body
+
+<ParamField body="nombre" type="string" required>
+  Full name of the user
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Email address for the user account. Must be unique across the platform.
+</ParamField>
+
+<ParamField body="rawPassword" type="string" required>
+  User's password in plain text. Will be hashed before storage.
+</ParamField>
+
+<ParamField body="tipoUsuario" type="string" required>
+  Type of user account. Valid values:
+  - `CLIENTE` - Client user
+  - `AUTONOMO` - Freelancer/self-employed user
+  - `EMPRESA` - Company user
+  
+  The value is case-insensitive and will be converted to uppercase.
+</ParamField>
+
+<ParamField body="documentoIdentidad" type="string" required>
+  Identity document number (DNI, NIF, CIF, etc.)
+</ParamField>
+
+## Response
+
+<ResponseField name="success" type="string">
+  Success message containing the newly created user ID
+  
+  Example: `"Usuario registrado con ID: 123e4567-e89b-12d3-a456-426614174000"`
+</ResponseField>
+
+## Status Codes
+
+<ResponseField name="201" type="Created">
+  User successfully registered. Returns a success message with the user ID.
+</ResponseField>
+
+<ResponseField name="400" type="Bad Request">
+  Registration failed due to:
+  - Email already exists: `"El email ya está registrado en iMirly"`
+  - Invalid user type: The provided `tipoUsuario` is not valid
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X POST https://api.imirly.com/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Juan Pérez",
+    "email": "juan.perez@example.com",
+    "rawPassword": "SecurePass123!",
+    "tipoUsuario": "AUTONOMO",
+    "documentoIdentidad": "12345678A"
+  }'
+```
+
+## Example Responses
+
+### Success Response (201)
+
+```json
+"Usuario registrado con ID: 123e4567-e89b-12d3-a456-426614174000"
+```
+
+### Error Response - Email Already Exists (400)
+
+```json
+"El email ya está registrado en iMirly"
+```
+
+### Error Response - Invalid User Type (400)
+
+```json
+"No enum constant tfg.imirly.auth.domain.model.UserType.INVALID_TYPE"
+```
+
+## Validation Rules
+
+- **Email uniqueness**: The email must not already exist in the system
+- **User type**: Must be one of `CLIENTE`, `AUTONOMO`, or `EMPRESA` (case-insensitive)
+- **Password**: Stored as a hashed value using BCrypt encryption
+- **Initial state**: New users start with:
+  - `verificado`: `false`
+  - `saldo`: `0.0`
+  - `puntuacionTotal`: `0.0`
+  - `numeroValoraciones`: `0`
+  - `fechaRegistro`: Current timestamp
+
+## Notes
+
+- All fields in the request body are required
+- The password is automatically hashed before storage and never stored in plain text
+- User IDs are generated as UUIDs
+- After registration, users can login to obtain a JWT token for authentication

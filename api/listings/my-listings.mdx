@@ -1,0 +1,126 @@
+---
+title: "Get My Service Listings"
+api: "GET /api/v1/anuncios/mis-anuncios"
+description: "Retrieve all service listings owned by the authenticated provider"
+---
+
+## Authorization
+
+This endpoint requires JWT authentication. The provider's email is extracted from the JWT token, then the system retrieves the user ID from the database to fetch all associated service listings.
+
+## Response
+
+Returns an array of service listings owned by the authenticated provider.
+
+<ResponseField name="listings" type="array">
+  Array of service listing objects
+  
+  <Expandable title="Service Listing Object">
+    <ResponseField name="id" type="string">
+      UUID of the service listing
+    </ResponseField>
+    
+    <ResponseField name="proveedorId" type="string">
+      UUID of the provider (your user ID)
+    </ResponseField>
+    
+    <ResponseField name="subcategoriaId" type="string">
+      UUID of the subcategory
+    </ResponseField>
+    
+    <ResponseField name="titulo" type="string">
+      Title of the service listing
+    </ResponseField>
+    
+    <ResponseField name="descripcion" type="string">
+      Description of the service
+    </ResponseField>
+    
+    <ResponseField name="precioHora" type="number">
+      Hourly price for the service
+    </ResponseField>
+    
+    <ResponseField name="ubicacion" type="string">
+      Service location
+    </ResponseField>
+    
+    <ResponseField name="activo" type="boolean">
+      Active status of the listing
+    </ResponseField>
+    
+    <ResponseField name="nombreProfesional" type="string">
+      Professional name associated with the provider
+    </ResponseField>
+    
+    <ResponseField name="valoracionProfesional" type="number">
+      Professional rating
+    </ResponseField>
+    
+    <ResponseField name="numeroValoracionesProfesional" type="integer">
+      Number of ratings received
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X GET https://api.imirly.com/api/v1/anuncios/mis-anuncios \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+## Response Example
+
+```json
+[
+  {
+    "id": "987fcdeb-51a2-43f7-b456-426614174001",
+    "proveedorId": "456e7890-e89b-12d3-a456-426614174002",
+    "subcategoriaId": "123e4567-e89b-12d3-a456-426614174000",
+    "titulo": "Plomería profesional 24/7",
+    "descripcion": "Servicios de plomería con más de 10 años de experiencia. Atención de emergencias.",
+    "precioHora": 25.50,
+    "ubicacion": "Madrid Centro",
+    "activo": true,
+    "nombreProfesional": "Juan Pérez",
+    "valoracionProfesional": 4.5,
+    "numeroValoracionesProfesional": 12
+  },
+  {
+    "id": "abc12345-67de-89f0-1234-567890abcdef",
+    "proveedorId": "456e7890-e89b-12d3-a456-426614174002",
+    "subcategoriaId": "789e0123-e89b-12d3-a456-426614174003",
+    "titulo": "Instalación de calentadores",
+    "descripcion": "Instalación y mantenimiento de calentadores de agua de todas las marcas.",
+    "precioHora": 35.00,
+    "ubicacion": "Madrid y alrededores",
+    "activo": false,
+    "nombreProfesional": "Juan Pérez",
+    "valoracionProfesional": 4.5,
+    "numeroValoracionesProfesional": 12
+  }
+]
+```
+
+## Error Responses
+
+<ResponseField name="400" type="error">
+  Bad Request - Error retrieving user information or listings
+</ResponseField>
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing JWT token
+</ResponseField>
+
+## Use Cases
+
+- **Dashboard Display**: Show all your service listings in a provider dashboard
+- **Listing Management**: Get all listings to display edit/delete options
+- **Performance Analytics**: Track which of your listings are active vs inactive
+- **Bulk Operations**: Retrieve all listings before performing bulk updates
+
+## Notes
+
+- Returns both active and inactive listings
+- Listings are associated with your provider account based on the JWT token
+- Empty array is returned if you have no listings yet

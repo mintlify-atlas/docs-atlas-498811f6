@@ -1,0 +1,120 @@
+---
+title: "Create Service Listing"
+api: "POST /api/v1/anuncios"
+description: "Create a new service listing for the authenticated provider"
+---
+
+## Authorization
+
+This endpoint requires JWT authentication. The provider ID is automatically extracted from the JWT token credentials.
+
+## Request Body
+
+<ParamField body="subcategoriaId" type="string" required>
+  UUID of the subcategory where the service listing will be published
+</ParamField>
+
+<ParamField body="titulo" type="string" required>
+  Title of the service listing
+</ParamField>
+
+<ParamField body="descripcion" type="string" required>
+  Detailed description of the service being offered
+</ParamField>
+
+<ParamField body="precioHora" type="number" required>
+  Hourly price for the service (BigDecimal format)
+</ParamField>
+
+<ParamField body="ubicacion" type="string" required>
+  Location where the service is available
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string">
+  UUID of the newly created service listing
+</ResponseField>
+
+<ResponseField name="proveedorId" type="string">
+  UUID of the provider (extracted from JWT token)
+</ResponseField>
+
+<ResponseField name="subcategoriaId" type="string">
+  UUID of the subcategory
+</ResponseField>
+
+<ResponseField name="titulo" type="string">
+  Title of the service listing
+</ResponseField>
+
+<ResponseField name="descripcion" type="string">
+  Description of the service
+</ResponseField>
+
+<ResponseField name="precioHora" type="number">
+  Hourly price for the service
+</ResponseField>
+
+<ResponseField name="ubicacion" type="string">
+  Service location
+</ResponseField>
+
+<ResponseField name="activo" type="boolean">
+  Active status (defaults to true for new listings)
+</ResponseField>
+
+<ResponseField name="nombreProfesional" type="string">
+  Professional name associated with the provider
+</ResponseField>
+
+<ResponseField name="valoracionProfesional" type="number">
+  Professional rating (0.0 for new listings)
+</ResponseField>
+
+<ResponseField name="numeroValoracionesProfesional" type="integer">
+  Number of ratings (0 for new listings)
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X POST https://api.imirly.com/api/v1/anuncios \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "subcategoriaId": "123e4567-e89b-12d3-a456-426614174000",
+    "titulo": "Plomería profesional 24/7",
+    "descripcion": "Servicios de plomería con más de 10 años de experiencia. Atención de emergencias.",
+    "precioHora": 25.50,
+    "ubicacion": "Madrid Centro"
+  }'
+```
+
+## Response Example
+
+```json
+{
+  "id": "987fcdeb-51a2-43f7-b456-426614174001",
+  "proveedorId": "456e7890-e89b-12d3-a456-426614174002",
+  "subcategoriaId": "123e4567-e89b-12d3-a456-426614174000",
+  "titulo": "Plomería profesional 24/7",
+  "descripcion": "Servicios de plomería con más de 10 años de experiencia. Atención de emergencias.",
+  "precioHora": 25.50,
+  "ubicacion": "Madrid Centro",
+  "activo": true,
+  "nombreProfesional": "Juan Pérez",
+  "valoracionProfesional": 0.0,
+  "numeroValoracionesProfesional": 0
+}
+```
+
+## Error Responses
+
+<ResponseField name="400" type="error">
+  Bad Request - Invalid request body or missing required fields
+</ResponseField>
+
+<ResponseField name="401" type="error">
+  Unauthorized - Invalid or missing JWT token
+</ResponseField>

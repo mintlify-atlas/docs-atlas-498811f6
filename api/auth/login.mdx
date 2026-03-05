@@ -1,0 +1,104 @@
+---
+title: 'Login User'
+api: 'POST /api/v1/auth/login'
+description: 'Authenticate a user and receive a JWT token'
+---
+
+## Endpoint
+
+```http
+POST /api/v1/auth/login
+```
+
+Authenticate a user with their email and password. Upon successful authentication, returns a JWT token that can be used for subsequent authenticated API requests.
+
+## Request Body
+
+<ParamField body="email" type="string" required>
+  Email address of the registered user
+</ParamField>
+
+<ParamField body="rawPassword" type="string" required>
+  User's password in plain text
+</ParamField>
+
+## Response
+
+<ResponseField name="token" type="string">
+  JWT authentication token to be used in subsequent requests.
+  
+  Include this token in the `Authorization` header as: `Bearer {token}`
+</ResponseField>
+
+## Status Codes
+
+<ResponseField name="200" type="OK">
+  Authentication successful. Returns a JWT token string.
+</ResponseField>
+
+<ResponseField name="401" type="Unauthorized">
+  Authentication failed due to invalid credentials:
+  - User not found with the provided email
+  - Password does not match the stored hash
+  
+  Error message: `"Credenciales inválidas"`
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X POST https://api.imirly.com/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "juan.perez@example.com",
+    "rawPassword": "SecurePass123!"
+  }'
+```
+
+## Example Responses
+
+### Success Response (200)
+
+```json
+"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6Ikp1YW4gUMOpcmV6IiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+```
+
+### Error Response - Invalid Credentials (401)
+
+```json
+"Credenciales inválidas"
+```
+
+## Authentication Flow
+
+1. User submits email and password
+2. System looks up the user by email
+3. System verifies the password against the stored hash using BCrypt
+4. If authentication succeeds, a JWT token is generated and returned
+5. Client stores the token and includes it in subsequent API requests
+
+## Using the Token
+
+Once you receive the JWT token, include it in the `Authorization` header of subsequent requests:
+
+```bash
+curl -X GET https://api.imirly.com/api/v1/users/me \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+## Validation Rules
+
+- **Email**: Must match an existing user in the system
+- **Password**: Must match the hashed password stored for the user
+- **Password matching**: Uses BCrypt to securely compare the plain text password with the stored hash
+
+## Security Notes
+
+- Passwords are transmitted over HTTPS and never stored in plain text
+- Failed login attempts return the same generic error message to prevent user enumeration
+- JWT tokens contain user information and should be stored securely on the client side
+- Tokens should be included in the `Authorization` header as `Bearer {token}` for authenticated endpoints
+
+## Error Handling
+
+Both scenarios (user not found and incorrect password) return the same error message `"Credenciales inválidas"` with HTTP 401 status to prevent attackers from determining which emails are registered in the system.

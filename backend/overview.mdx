@@ -1,0 +1,185 @@
+---
+title: Backend Overview
+description: Spring Boot backend built with Hexagonal Architecture
+---
+
+## Architecture Overview
+
+The iMirly backend is a **Spring Boot 4.0.3** application built using **Hexagonal Architecture** (Ports and Adapters pattern). This architecture ensures clean separation between business logic and infrastructure concerns.
+
+## Technology Stack
+
+<CardGroup cols={2}>
+  <Card title="Framework" icon="leaf">
+    Spring Boot 4.0.3
+  </Card>
+  <Card title="Language" icon="coffee">
+    Java 25
+  </Card>
+  <Card title="Database" icon="database">
+    PostgreSQL
+  </Card>
+  <Card title="Security" icon="shield">
+    Spring Security + JWT
+  </Card>
+</CardGroup>
+
+## Key Dependencies
+
+From `pom.xml:32-98`:
+
+```xml
+<dependencies>
+    <!-- Core Spring Boot -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+
+    <!-- Database -->
+    <dependency>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <scope>runtime</scope>
+    </dependency>
+
+    <!-- Security & JWT -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-api</artifactId>
+        <version>0.11.5</version>
+    </dependency>
+</dependencies>
+```
+
+## Project Structure
+
+The application follows a **modular monolith** structure with distinct bounded contexts:
+
+```
+src/main/java/tfg/imirly/
+├── IMirlyApplication.java          # Spring Boot entry point
+├── auth/                           # Authentication module
+│   ├── domain/                     # Business logic
+│   │   ├── model/
+│   │   └── port/out/
+│   ├── application/                # Use cases
+│   │   ├── port/in/
+│   │   └── service/
+│   └── infrastructure/             # External adapters
+│       ├── input/rest/
+│       └── output/
+│           ├── persistence/
+│           └── security/
+└── catalog/                        # Service catalog module
+    ├── domain/
+    ├── application/
+    └── infrastructure/
+```
+
+## Application Entry Point
+
+From `IMirlyApplication.java:1-14`:
+
+```java
+package tfg.imirly;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class IMirlyApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(IMirlyApplication.class, args);
+    }
+}
+```
+
+## Core Modules
+
+### Auth Module
+
+Handles user authentication, registration, and profile management:
+
+- User registration and login
+- JWT token generation and validation
+- Password encryption with BCrypt
+- User profile management
+- Virtual wallet functionality
+
+### Catalog Module
+
+Manages service listings:
+
+- Service announcements (AnuncioServicio)
+- Categories and subcategories
+- Favorites management
+- Service search and filtering
+
+## Configuration
+
+From `application.properties:1-6`:
+
+```properties
+spring.application.name=iMirly
+spring.datasource.url=jdbc:postgresql://localhost:5432/imirly_db
+spring.datasource.username=user_imirly
+spring.datasource.password=password_imirly
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+```
+
+<Note>
+  The `spring.jpa.hibernate.ddl-auto=update` setting automatically updates the database schema based on entity definitions during development.
+</Note>
+
+## Why Hexagonal Architecture?
+
+<CardGroup cols={2}>
+  <Card title="Testability" icon="flask">
+    Business logic can be tested without infrastructure dependencies
+  </Card>
+  <Card title="Flexibility" icon="arrows-rotate">
+    Easy to swap implementations (e.g., change from PostgreSQL to MongoDB)
+  </Card>
+  <Card title="Maintainability" icon="wrench">
+    Clear separation of concerns makes code easier to understand and modify
+  </Card>
+  <Card title="Technology Independence" icon="plug">
+    Domain logic doesn't depend on frameworks or external libraries
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture Details" icon="diagram-project" href="/backend/hexagonal-architecture">
+    Deep dive into the hexagonal architecture implementation
+  </Card>
+  <Card title="Setup Guide" icon="rocket" href="/backend/setup">
+    Get the backend running locally
+  </Card>
+  <Card title="Database" icon="database" href="/backend/database">
+    Learn about the database schema and JPA entities
+  </Card>
+  <Card title="Security" icon="lock" href="/backend/security">
+    Understand JWT authentication and authorization
+  </Card>
+</CardGroup>

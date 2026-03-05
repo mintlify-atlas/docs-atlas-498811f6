@@ -1,80 +1,421 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Get iMirly up and running on your local machine in minutes
 ---
 
-## Get started in three steps
+# Quickstart Guide
 
-Get your documentation site running locally and make your first customization.
+This guide will walk you through setting up the complete iMirly platform on your local development environment, from cloning the repository to running both the backend API and Android application.
 
-### Step 1: Set up your local environment
+## Prerequisites
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+Before you begin, ensure you have the following tools installed:
 
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+<CardGroup cols={3}>
+  <Card title="PostgreSQL" icon="database">
+    Version 15 or higher
+  </Card>
+  <Card title="Java JDK" icon="java">
+    Version 21 or higher
+  </Card>
+  <Card title="Android Studio" icon="android">
+    Koala (2024.1.1) or newer
+  </Card>
 </CardGroup>
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  The backend requires Java 21, while the Android app compiles against SDK 36 with a minimum SDK of 26 (Android 8.0).
 </Note>
+
+## Step-by-Step Setup
+
+### Step 1: Clone the Repository
+
+Clone the iMirly repository to your local machine:
+
+```bash
+git clone https://github.com/Anyeel/imirly.git
+cd imirly
+```
+
+The project structure includes two main directories:
+
+```
+imirly/
+├── backend/          # Spring Boot API
+├── frontend/         # Android application
+└── docker-compose.yml # PostgreSQL container setup
+```
+
+### Step 2: Set Up PostgreSQL Database
+
+You have two options for running PostgreSQL:
+
+#### Option A: Using Docker Compose (Recommended)
+
+The project includes a `docker-compose.yml` file for easy database setup:
+
+```yaml
+version: '3.8'
+services:
+  db:
+    image: postgres:15
+    container_name: imirly_db_container
+    restart: always
+    environment:
+      POSTGRES_USER: user_imirly
+      POSTGRES_PASSWORD: password_imirly
+      POSTGRES_DB: imirly_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+```
+
+Start the database container:
+
+```bash
+docker-compose up -d
+```
+
+#### Option B: Using Local PostgreSQL Installation
+
+If you prefer a local installation, create the database manually:
+
+```sql
+CREATE DATABASE imirly_db;
+CREATE USER user_imirly WITH PASSWORD 'password_imirly';
+GRANT ALL PRIVILEGES ON DATABASE imirly_db TO user_imirly;
+```
+
+### Step 3: Configure Backend Application Properties
+
+Navigate to the backend configuration file and verify the database connection settings:
+
+```bash
+cd backend/src/main/resources
+```
+
+The `application.properties` file should contain:
+
+```properties
+spring.application.name=iMirly
+spring.datasource.url=jdbc:postgresql://localhost:5432/imirly_db
+spring.datasource.username=user_imirly
+spring.datasource.password=password_imirly
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+```
+
+<Warning>
+  If you used different credentials when setting up PostgreSQL, update the `username` and `password` fields accordingly.
+</Warning>
+
+### Step 4: Start the Spring Boot Backend
+
+From the `backend/` directory, start the server using Maven:
+
+#### Using Maven Wrapper (Recommended)
+
+```bash
+cd backend
+./mvnw spring-boot:run
+```
+
+#### Or using your local Maven installation
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+The application will start on `http://localhost:8080`.
+
+<Note>
+  On first startup, the `DatabaseSeeder` component automatically populates the database with service categories and subcategories. You'll see confirmation output in the console:
+  
+  ```
+  =========================================================
+  🚀 EJECUTANDO SEEDER: Poblando BD vacía... 🚀
+  =========================================================
+  ✅ BASE DE DATOS INICIALIZADA EXITOSAMENTE! ✅
+  ```
+</Note>
+
+#### What Gets Seeded?
+
+The seeder automatically creates:
+
+- **7 main categories:** Home, Beauty & Aesthetics, Education, Care, Sports & Health, Pets, Events & Other
+- **50+ subcategories** across all service types
+- Icon mappings for the Android app UI
+
+```java
+// Example from DatabaseSeeder.java
+CategoriaEntity hogar = crearCategoria("Hogar", "hogar");
+crearSubcategoria("Electricista", "hogar_electricista", hogar);
+crearSubcategoria("Fontanería", "hogar_fontaneria", hogar);
+crearSubcategoria("Limpieza", "hogar_limpieza", hogar);
+// ... more subcategories
+```
+
+### Step 5: Verify Backend is Running
+
+Test the API endpoints to confirm the backend is operational:
+
+```bash
+# Health check (requires Spring Actuator)
+curl http://localhost:8080/actuator/health
+
+# Test database connection - fetch categories
+curl http://localhost:8080/api/v1/catalog/categorias
+```
+
+Expected response for categories:
+
+```json
+[
+  {
+    "id": "...",
+    "nombre": "Hogar",
+    "icono": "hogar"
+  },
+  {
+    "id": "...",
+    "nombre": "Estética y Belleza",
+    "icono": "belleza"
+  }
+  // ... more categories
+]
+```
+
+### Step 6: Configure Android Application
+
+Open Android Studio and import the `frontend/` directory as a project.
+
+#### Update API Base URL (if needed)
+
+The Android app is pre-configured to connect to the local backend. Check the `RetrofitClient.kt` file:
+
+```kotlin
+// frontend/app/src/main/java/com/imirly/app/network/RetrofitClient.kt
+object RetrofitClient {
+    private const val BASE_URL = "http://10.0.2.2:8080"
+    
+    // 10.0.2.2 is the special IP for Android emulator to reach host machine
+    // For physical devices, replace with your computer's local IP (e.g., "http://192.168.1.100:8080")
+}
+```
+
+<Warning>
+  **Important:** The IP `10.0.2.2` only works for Android emulators. If testing on a physical device, replace it with your computer's local network IP address.
+</Warning>
+
+#### Sync Gradle Dependencies
+
+<Steps>
+  <Step title="Open Project">
+    Android Studio will detect the `build.gradle.kts` files and prompt you to sync
+  </Step>
+  <Step title="Sync Gradle">
+    Click "Sync Now" in the notification bar, or go to **File → Sync Project with Gradle Files**
+  </Step>
+  <Step title="Wait for Dependencies">
+    Gradle will download all required dependencies including Retrofit, Jetpack Compose, and Navigation
+  </Step>
+</Steps>
+
+Key dependencies in `app/build.gradle.kts`:
+
+```kotlin
+dependencies {
+    // Jetpack Compose for UI
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.material3)
+    
+    // Retrofit for API communication
+    implementation("com.squareup.retrofit2:retrofit:2.9.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+    
+    // Navigation
+    implementation("androidx.navigation:navigation-compose:2.8.0")
+    
+    // ViewModel for state management
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
+}
+```
+
+### Step 7: Run the Android Application
+
+<Steps>
+  <Step title="Select Device/Emulator">
+    Create an Android Virtual Device (AVD) or connect a physical device with USB debugging enabled
+  </Step>
+  <Step title="Build and Run">
+    Click the green "Run" button (▶️) or press **Shift + F10**
+  </Step>
+  <Step title="Wait for Build">
+    Gradle will compile the Kotlin code and install the APK on your device/emulator
+  </Step>
+  <Step title="App Launches">
+    The app will open to the onboarding screen
+  </Step>
+</Steps>
+
+### Step 8: Create Your First Account
+
+Once the app is running, test the complete flow:
+
+<Steps>
+  <Step title="Navigate to Register">
+    From the onboarding screen, tap "Create Account"
+  </Step>
+  <Step title="Fill Registration Form">
+    Enter details:
+    - Name
+    - Email
+    - Password
+    - User Type (Cliente or Profesional)
+    - ID Document
+  </Step>
+  <Step title="Submit Registration">
+    The app sends a POST request to `/api/v1/auth/register`
+  </Step>
+  <Step title="Receive JWT Token">
+    Upon successful registration, you'll receive a JWT token stored automatically
+  </Step>
+</Steps>
+
+Registration flow from `AuthController.java`:
+
+```java
+@PostMapping("/register")
+public ResponseEntity<?> registerUser(@RequestBody RegisterUserRequest request) {
+    try {
+        RegisterUserCommand command = new RegisterUserCommand(
+            request.getNombre(),
+            request.getEmail(),
+            request.getRawPassword(),
+            UserType.valueOf(request.getTipoUsuario().toUpperCase()),
+            request.getDocumentoIdentidad()
+        );
+        
+        User newUser = registerUserUseCase.registerUser(command);
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body("Usuario registrado con ID: " + newUser.getId());
+    } catch (IllegalArgumentException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+    }
+}
+```
+
+### Step 9: Explore Core Features
+
+With authentication complete, explore the platform:
+
+#### For Service Providers (Profesional)
+
+1. **Create a Service Listing:**
+   - Navigate to "Publish" screen
+   - Select category and subcategory
+   - Enter service details, pricing, and location
+   - Submit to create an active listing
+
+2. **Manage Your Listings:**
+   - View all your published services
+   - Pause/reactivate listings
+   - Edit pricing and descriptions
+
+#### For Clients
+
+1. **Browse Services:**
+   - Explore categories on the home screen
+   - View subcategories and active listings
+   - See provider ratings and details
+
+2. **Request a Service:**
+   - Select a listing
+   - Send a service request with details
+   - Receive budget proposals via chat
+
+3. **Accept Proposals:**
+   - Review proposed pricing
+   - Accept to escrow funds
+   - Track service completion
+
+## Troubleshooting
+
+### Backend Won't Start
+
+**Issue:** PostgreSQL connection error
+
+```
+Caused by: org.postgresql.util.PSQLException: Connection refused
+```
+
+**Solution:** Verify PostgreSQL is running:
+
+```bash
+# For Docker
+docker ps | grep imirly_db
+
+# For local installation
+sudo systemctl status postgresql
+```
+
+### Android App Can't Connect to Backend
+
+**Issue:** Network error or 404 responses
+
+**Solutions:**
+
+1. Verify backend is running on port 8080
+2. Check the `BASE_URL` in `RetrofitClient.kt`
+3. For physical devices, ensure you're on the same WiFi network
+4. Disable any VPN that might block local connections
+
+### Database Already Initialized
+
+If you see:
+
+```
+✅ La base de datos ya tiene categorías. Saltando Seed.
+```
+
+This is normal - the seeder only runs once. To re-seed:
+
+```sql
+-- Connect to database and truncate tables
+TRUNCATE TABLE usuarios, categoria CASCADE;
+```
+
+Then restart the backend.
+
+## Next Steps
+
+Now that iMirly is running locally, dive deeper into the architecture:
+
+<Card title="Architecture Overview" icon="diagram-project" href="/architecture">
+  Learn about the hexagonal architecture pattern, module organization, and how the ports and adapters separate domain logic from infrastructure
+</Card>
+
+## Quick Reference
+
+### Default Ports
+
+- **Backend API:** http://localhost:8080
+- **PostgreSQL:** localhost:5432
+
+### Default Database Credentials
+
+- **Database:** `imirly_db`
+- **Username:** `user_imirly`
+- **Password:** `password_imirly`
+
+### Key API Endpoints
+
+- **Auth:** `/api/v1/auth/register`, `/api/v1/auth/login`
+- **Catalog:** `/api/v1/catalog/categorias`, `/api/v1/catalog/subcategorias`
+- **Listings:** `/api/v1/anuncios`
+- **Contracts:** `/api/v1/solicitudes`
+- **Messages:** `/api/v1/mensajes`

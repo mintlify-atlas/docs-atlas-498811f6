@@ -1,0 +1,580 @@
+---
+title: Security
+description: JWT authentication and Spring Security configuration
+---
+
+## Security Architecture
+
+The iMirly backend uses **JWT (JSON Web Tokens)** for stateless authentication with **Spring Security**.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant AuthController
+    participant LoginService
+    participant PasswordEncoder
+    participant JwtTokenAdapter
+    participant Database
+
+    Client->>AuthController: POST /api/v1/auth/login
+    AuthController->>LoginService: login(command)
+    LoginService->>Database: findByEmail()
+    Database-->>LoginService: User
+    LoginService->>PasswordEncoder: matches(raw, hash)
+    PasswordEncoder-->>LoginService: true
+    LoginService->>JwtTokenAdapter: generateToken(user)
+    JwtTokenAdapter-->>LoginService: JWT token
+    LoginService-->>AuthController: token
+    AuthController-->>Client: 200 OK + token
+```
+
+## Spring Security Configuration
+
+From `SecurityConfig.java:15-44`:
+
+```java
+@Configuration
+@EnableWebSecurity
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+    private final JwtAuthenticationFilter jwtAuthFilter;
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        // Public endpoints
+                        .requestMatchers("/api/v1/auth/**").permitAll()
+                        .requestMatchers("/api/v1/dev/**").permitAll()
+                        // All other endpoints require authentication
+                        .anyRequest().authenticated())
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+}
+```
+
+<Note>
+  CSRF is disabled because JWT tokens are not vulnerable to CSRF attacks (they're not stored in cookies).
+</Note>
+
+### Session Policy
+
+```java
+.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+```
+
+`STATELESS` means:
+- No HTTP sessions created
+- No cookies used for authentication
+- Each request must include the JWT token
+- Perfect for REST APIs and microservices
+
+### Authorization Rules
+
+| Pattern | Access |
+|---------|--------|
+| `/api/v1/auth/**` | Public (login, register) |
+| `/api/v1/dev/**` | Public (development endpoints) |
+| All other endpoints | Authenticated (requires JWT) |
+
+## Password Encryption
+
+### BCrypt Password Encoder
+
+From `BasicPasswordEncoderAdapter.java:8-26`:
+
+```java
+@Component
+@RequiredArgsConstructor
+public class BasicPasswordEncoderAdapter implements PasswordEncoderPort {
+
+    private final PasswordEncoder springPasswordEncoder;
+
+    @Override
+    public String encode(String rawPassword) {
+        // BCrypt hashing with automatic salt generation
+        return springPasswordEncoder.encode(rawPassword);
+    }
+
+    @Override
+    public boolean matches(String rawPassword, String encodedPassword) {
+        // Secure comparison that prevents timing attacks
+        return springPasswordEncoder.matches(rawPassword, encodedPassword);
+    }
+}
+```
+
+### Why BCrypt?
+
+<CardGroup cols={2}>
+  <Card title="Slow by Design" icon="clock">
+    Deliberately slow to make brute-force attacks impractical
+  </Card>
+  <Card title="Automatic Salt" icon="shield-halved">
+    Each password gets a unique salt, preventing rainbow table attacks
+  </Card>
+  <Card title="Adaptive" icon="arrows-rotate">
+    Cost factor can be increased as hardware gets faster
+  </Card>
+  <Card title="Industry Standard" icon="certificate">
+    Widely used and battle-tested algorithm
+  </Card>
+</CardGroup>
+
+### Password Flow
+
+<Steps>
+
+<Step title="User Registration">
+  ```java
+  // User provides: "MySecurePassword123"
+  String rawPassword = "MySecurePassword123";
+  
+  // BCrypt generates hash with salt
+  String hash = passwordEncoder.encode(rawPassword);
+  // Result: "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+  
+  // Store hash in database (never store raw password)
+  user.setPasswordHash(hash);
+  userRepository.save(user);
+  ```
+</Step>
+
+<Step title="User Login">
+  ```java
+  // User provides: "MySecurePassword123"
+  String rawPassword = "MySecurePassword123";
+  
+  // Fetch stored hash from database
+  String storedHash = user.getPasswordHash();
+  // "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+  
+  // BCrypt verifies by hashing input and comparing
+  boolean isValid = passwordEncoder.matches(rawPassword, storedHash);
+  // true - passwords match!
+  ```
+</Step>
+
+</Steps>
+
+<Warning>
+  **Never** store plain text passwords or use reversible encryption. BCrypt is a **one-way hash** function.
+</Warning>
+
+## JWT Token Implementation
+
+### Token Generation
+
+From `JwtTokenAdapter.java:13-33`:
+
+```java
+@Component
+public class JwtTokenAdapter implements TokenProviderPort {
+
+    private final Key SECRET_KEY = Keys.secretKeyFor(SignatureAlgorithm.HS256);
+    private final long EXPIRATION_TIME = 86400000; // 24 hours in milliseconds
+
+    @Override
+    public String generateToken(User user) {
+        return Jwts.builder()
+                .setSubject(user.getEmail())
+                .claim("id", user.getId())
+                .claim("tipo", user.getTipo().name())
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
+                .signWith(SECRET_KEY)
+                .compact();
+    }
+}
+```
+
+### JWT Token Structure
+
+A JWT has three parts separated by dots:
+
+```
+eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyQGV4YW1wbGUuY29tIiwiaWQiOiIxMjM0In0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
+     Header              Payload                          Signature
+```
+
+<Tabs>
+  <Tab title="Header">
+    ```json
+    {
+      "alg": "HS256",
+      "typ": "JWT"
+    }
+    ```
+    Specifies the signing algorithm (HMAC SHA-256).
+  </Tab>
+  <Tab title="Payload">
+    ```json
+    {
+      "sub": "user@example.com",
+      "id": "12345678-1234-1234-1234-123456789abc",
+      "tipo": "PROFESIONAL",
+      "iat": 1678901234,
+      "exp": 1678987634
+    }
+    ```
+    Contains user claims and metadata.
+  </Tab>
+  <Tab title="Signature">
+    ```
+    HMACSHA256(
+      base64UrlEncode(header) + "." + base64UrlEncode(payload),
+      SECRET_KEY
+    )
+    ```
+    Ensures the token hasn't been tampered with.
+  </Tab>
+</Tabs>
+
+### Token Validation
+
+From `JwtTokenAdapter.java:48-55`:
+
+```java
+public boolean validateToken(String token) {
+    try {
+        Jwts.parserBuilder()
+            .setSigningKey(SECRET_KEY)
+            .build()
+            .parseClaimsJws(token);
+        return true;
+    } catch (Exception e) {
+        return false; // Token is invalid, expired, or malformed
+    }
+}
+```
+
+### Extracting Claims
+
+```java
+public String getEmailFromToken(String token) {
+    return Jwts.parserBuilder().setSigningKey(SECRET_KEY).build()
+            .parseClaimsJws(token).getBody().getSubject();
+}
+
+public String getIdFromToken(String token) {
+    return Jwts.parserBuilder().setSigningKey(SECRET_KEY).build()
+            .parseClaimsJws(token).getBody().get("id", String.class);
+}
+```
+
+## JWT Authentication Filter
+
+From `JwtAuthenticationFilter.java:16-49`:
+
+```java
+@Component
+@RequiredArgsConstructor
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private final JwtTokenAdapter jwtTokenAdapter;
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+            throws ServletException, IOException {
+        
+        // 1. Extract token from Authorization header
+        String authHeader = request.getHeader("Authorization");
+        String token = null;
+
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            token = authHeader.substring(7); // Remove "Bearer " prefix
+        }
+
+        // 2. Validate token and authenticate user
+        if (token != null && jwtTokenAdapter.validateToken(token)) {
+            String email = jwtTokenAdapter.getEmailFromToken(token);
+            String userId = jwtTokenAdapter.getIdFromToken(token);
+
+            // Create authentication object
+            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                    email, userId, new ArrayList<>()
+            );
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+        }
+
+        // 3. Continue filter chain
+        filterChain.doFilter(request, response);
+    }
+}
+```
+
+### Filter Flow
+
+```mermaid
+graph TD
+    A[Request arrives] --> B{Has Authorization header?}
+    B -->|No| G[Continue without auth]
+    B -->|Yes| C{Starts with Bearer?}
+    C -->|No| G
+    C -->|Yes| D[Extract token]
+    D --> E{Token valid?}
+    E -->|No| G
+    E -->|Yes| F[Set authentication]
+    F --> G
+    G --> H[Next filter]
+```
+
+<Note>
+  `OncePerRequestFilter` ensures the filter runs exactly once per request, even with forwards/includes.
+</Note>
+
+## Authentication Flow
+
+<Steps>
+
+<Step title="Login Request">
+  Client sends credentials:
+  ```bash
+  curl -X POST http://localhost:8080/api/v1/auth/login \
+    -H "Content-Type: application/json" \
+    -d '{
+      "email": "user@example.com",
+      "rawPassword": "SecurePass123"
+    }'
+  ```
+</Step>
+
+<Step title="Validate Credentials">
+  From `LoginUserService.java:21-33`:
+  ```java
+  @Override
+  public String login(LoginUserCommand command) {
+      // Find user
+      User user = userRepositoryPort.findByEmail(command.getEmail())
+              .orElseThrow(() -> new IllegalArgumentException("Credenciales inválidas"));
+
+      // Verify password
+      if (!passwordEncoderPort.matches(command.getRawPassword(), user.getPasswordHash())) {
+          throw new IllegalArgumentException("Credenciales inválidas");
+      }
+
+      // Generate token
+      return tokenProviderPort.generateToken(user);
+  }
+  ```
+</Step>
+
+<Step title="Return JWT Token">
+  Server responds with token:
+  ```json
+  "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyQGV4YW1wbGUuY29tIiwiaWQiOiIxMjM0NTY3OC0xMjM0LTEyMzQtMTIzNC0xMjM0NTY3ODlhYmMiLCJ0aXBvIjoiUFJPRkVTSU9OQUwiLCJpYXQiOjE2Nzg5MDEyMzQsImV4cCI6MTY3ODk4NzYzNH0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+  ```
+</Step>
+
+<Step title="Authenticated Requests">
+  Client includes token in subsequent requests:
+  ```bash
+  curl http://localhost:8080/api/v1/user/profile \
+    -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9..."
+  ```
+
+  The `JwtAuthenticationFilter` intercepts, validates, and authenticates automatically.
+</Step>
+
+</Steps>
+
+## Accessing Authenticated User
+
+In controllers, retrieve the authenticated user:
+
+```java
+@GetMapping("/profile")
+public ResponseEntity<?> getProfile() {
+    // Get authentication from SecurityContext
+    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+    
+    String email = (String) auth.getPrincipal();
+    String userId = (String) auth.getCredentials();
+    
+    // Fetch full user details
+    User user = getUserUseCase.getUserById(UUID.fromString(userId));
+    
+    return ResponseEntity.ok(user);
+}
+```
+
+Or use `@AuthenticationPrincipal`:
+
+```java
+@GetMapping("/profile")
+public ResponseEntity<?> getProfile(@AuthenticationPrincipal String email) {
+    User user = getUserUseCase.getUserByEmail(email);
+    return ResponseEntity.ok(user);
+}
+```
+
+## Security Best Practices
+
+<AccordionGroup>
+  <Accordion title="Secret Key Management">
+    **Current** (Development):
+    ```java
+    private final Key SECRET_KEY = Keys.secretKeyFor(SignatureAlgorithm.HS256);
+    ```
+
+    **Production**:
+    ```properties
+    jwt.secret.key=${JWT_SECRET_KEY}
+    jwt.expiration.time=${JWT_EXPIRATION:86400000}
+    ```
+
+    ```java
+    @Value("${jwt.secret.key}")
+    private String secretKey;
+
+    @PostConstruct
+    public void init() {
+        this.SECRET_KEY = Keys.hmacShaKeyFor(secretKey.getBytes());
+    }
+    ```
+
+    Store `JWT_SECRET_KEY` in environment variables or secrets management (AWS Secrets Manager, HashiCorp Vault).
+  </Accordion>
+
+  <Accordion title="Token Expiration">
+    Set appropriate expiration times:
+    - **Access tokens**: 15-60 minutes
+    - **Refresh tokens**: 7-30 days
+
+    ```java
+    // Short-lived access token
+    private final long ACCESS_TOKEN_EXPIRATION = 900000; // 15 minutes
+    
+    // Long-lived refresh token
+    private final long REFRESH_TOKEN_EXPIRATION = 2592000000L; // 30 days
+    ```
+  </Accordion>
+
+  <Accordion title="HTTPS in Production">
+    **Always** use HTTPS in production:
+    ```properties
+    server.ssl.enabled=true
+    server.ssl.key-store=classpath:keystore.p12
+    server.ssl.key-store-password=${KEYSTORE_PASSWORD}
+    server.ssl.key-store-type=PKCS12
+    server.ssl.key-alias=tomcat
+    ```
+
+    JWT tokens should **never** be transmitted over HTTP.
+  </Accordion>
+
+  <Accordion title="Rate Limiting">
+    Implement rate limiting to prevent brute-force attacks:
+    ```xml
+    <dependency>
+        <groupId>com.github.vladimir-bukhtoyarov</groupId>
+        <artifactId>bucket4j-core</artifactId>
+        <version>7.6.0</version>
+    </dependency>
+    ```
+
+    ```java
+    @Component
+    public class RateLimitFilter extends OncePerRequestFilter {
+        private final Bucket bucket = Bucket4j.builder()
+            .addLimit(Bandwidth.classic(20, Refill.intervally(20, Duration.ofMinutes(1))))
+            .build();
+
+        @Override
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) {
+            if (bucket.tryConsume(1)) {
+                filterChain.doFilter(request, response);
+            } else {
+                response.setStatus(429); // Too Many Requests
+            }
+        }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Common Security Issues
+
+<Warning>
+  **XSS (Cross-Site Scripting)**: Don't store JWT in `localStorage` on the frontend. Use `httpOnly` cookies or memory storage.
+</Warning>
+
+<Warning>
+  **Token Theft**: If a token is stolen, it's valid until expiration. Implement token revocation/blacklisting for sensitive operations.
+</Warning>
+
+<Warning>
+  **Weak Passwords**: Enforce strong password policies:
+  ```java
+  if (password.length() < 8) {
+      throw new IllegalArgumentException("Password must be at least 8 characters");
+  }
+  if (!password.matches(".*[A-Z].*")) {
+      throw new IllegalArgumentException("Password must contain uppercase letter");
+  }
+  if (!password.matches(".*[0-9].*")) {
+      throw new IllegalArgumentException("Password must contain number");
+  }
+  ```
+</Warning>
+
+## Testing Authentication
+
+### Unit Test
+
+```java
+@Test
+void shouldGenerateValidToken() {
+    User user = new User();
+    user.setEmail("test@example.com");
+    user.setId(UUID.randomUUID());
+    user.setTipo(UserType.PROFESIONAL);
+
+    String token = jwtTokenAdapter.generateToken(user);
+
+    assertNotNull(token);
+    assertTrue(jwtTokenAdapter.validateToken(token));
+    assertEquals("test@example.com", jwtTokenAdapter.getEmailFromToken(token));
+}
+```
+
+### Integration Test
+
+```java
+@Test
+void shouldAuthenticateWithValidToken() throws Exception {
+    String token = "Bearer eyJhbGciOiJIUzI1NiJ9...";
+
+    mockMvc.perform(get("/api/v1/user/profile")
+            .header("Authorization", token))
+            .andExpect(status().isOk());
+}
+
+@Test
+void shouldRejectInvalidToken() throws Exception {
+    mockMvc.perform(get("/api/v1/user/profile")
+            .header("Authorization", "Bearer invalid_token"))
+            .andExpect(status().isUnauthorized());
+}
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Hexagonal Architecture" icon="diagram-project" href="/backend/hexagonal-architecture">
+    See how security fits into the ports and adapters pattern
+  </Card>
+  <Card title="Database" icon="database" href="/backend/database">
+    Learn about storing hashed passwords
+  </Card>
+</CardGroup>

@@ -1,0 +1,330 @@
+---
+title: 'Real-Time Messaging'
+description: 'Seamless communication between clients and service providers with automatic polling and read receipts'
+---
+
+## Overview
+
+iMirly provides a real-time chat system that enables direct communication between clients and service providers. The messaging system automatically polls for new messages every 3 seconds and includes read receipts, message types, and conversation management.
+
+## User Flow
+
+<Steps>
+  <Step title="Access Inbox">
+    Users navigate to the Messages tab where they see all active contract requests and ongoing conversations.
+  </Step>
+  
+  <Step title="Open Conversation">
+    Tap on a contract card to open the chat with the other party (client or provider).
+  </Step>
+  
+  <Step title="Send Messages">
+    Type messages in the input field and tap send. Messages appear instantly with real-time delivery status.
+  </Step>
+  
+  <Step title="Receive Updates">
+    The chat automatically refreshes every 3 seconds to fetch new messages without user interaction.
+  </Step>
+</Steps>
+
+## Android Implementation
+
+### Chat Screen Component
+
+The chat interface is built with Jetpack Compose and includes automatic polling:
+
+```kotlin
+@Composable
+fun ChatScreen(
+    navController: NavController,
+    otroUsuarioId: String,
+    nombreContacto: String,
+    solicitudId: String,
+    soyElProveedor: Boolean,
+    viewModel: ChatViewModel = viewModel()
+) {
+    // Start automatic polling when screen loads
+    DisposableEffect(otroUsuarioId) {
+        viewModel.startPolling(otroUsuarioId)
+        onDispose { viewModel.stopPolling() }
+    }
+    
+    Scaffold(
+        topBar = { /* Chat header with contact name */ },
+        bottomBar = { ChatInputBar(viewModel, otroUsuarioId, solicitudId, soyElProveedor) }
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            reverseLayout = true
+        ) {
+            itemsIndexed(mensajesReversed) { index, mensaje ->
+                val isMine = mensaje.remitenteId != otroUsuarioId
+                ChatBubble(mensaje = mensaje, isMine = isMine)
+            }
+        }
+    }
+}
+```
+
+### Automatic Polling
+
+Messages are fetched automatically using Kotlin coroutines:
+
+```kotlin
+fun startPolling(otroUsuarioId: String) {
+    pollingJob?.cancel()
+    pollingJob = viewModelScope.launch {
+        while (isActive) {
+            cargarConversacion(otroUsuarioId)
+            delay(3000) // Poll every 3 seconds
+        }
+    }
+}
+
+fun stopPolling() {
+    pollingJob?.cancel()
+}
+
+private suspend fun cargarConversacion(otroUsuarioId: String) {
+    try {
+        val response = RetrofitClient.mensajeService.obtenerConversacion(otroUsuarioId)
+        if (response.isSuccessful) {
+            mensajes.value = response.body() ?: emptyList()
+        }
+    } catch (e: Exception) {
+        Log.e("ChatViewModel", "Error loading conversation", e)
+    }
+}
+```
+
+### Sending Messages
+
+```kotlin
+fun enviarMensaje(receptorId: String) {
+    val texto = inputText.value.trim()
+    if (texto.isEmpty()) return
+    
+    // Clear input immediately for instant feedback
+    inputText.value = ""
+    
+    viewModelScope.launch {
+        try {
+            val request = EnviarMensajeRequest(receptorId, texto)
+            val response = RetrofitClient.mensajeService.enviarMensaje(request)
+            if (response.isSuccessful) {
+                cargarConversacion(receptorId) // Reload to show sent message
+            }
+        } catch (e: Exception) {
+            Log.e("ChatViewModel", "Error sending message", e)
+        }
+    }
+}
+```
+
+## Backend Implementation
+
+### Message Domain Model
+
+Messages are typed entities linked to contract requests:
+
+```java
+@Getter
+@Setter
+public class Mensaje {
+    private UUID id;
+    private UUID remitenteId;
+    private UUID receptorId;
+    private UUID solicitudId; // Links to contract negotiation
+    private String contenido;
+    private TipoMensaje tipo; // TEXTO, PROPUESTA_PRECIO, etc.
+    private LocalDateTime timestamp;
+    private boolean leido;
+    
+    public void marcarComoLeido() {
+        if (!this.leido) {
+            this.leido = true;
+        }
+    }
+}
+```
+
+### Message Types
+
+The system supports multiple message types for different workflows:
+
+```java
+public enum TipoMensaje {
+    TEXTO,
+    PROPUESTA_PRECIO,
+    PRESUPUESTO_ACEPTADO,
+    PRESUPUESTO_RECHAZADO,
+    PAGO_REALIZADO,
+    TRABAJO_FINALIZADO,
+    SERVICIO_COMPLETADO,
+    SERVICIO_RECHAZADO,
+    VALORACION
+}
+```
+
+### REST API Endpoints
+
+#### Send Message
+
+**POST** `/api/v1/mensajes`
+
+```java
+@PostMapping
+public ResponseEntity<?> enviarMensaje(@RequestBody EnviarMensajeRequest request) {
+    String emailRemitente = SecurityContextHolder.getContext()
+        .getAuthentication().getPrincipal();
+    
+    UserEntity usuario = userRepository.findByEmail(emailRemitente)
+        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+    
+    EnviarMensajeCommand command = new EnviarMensajeCommand(
+        usuario.getId(),
+        request.getReceptorId(),
+        request.getSolicitudId(),
+        request.getContenido(),
+        request.getTipo() != null ? request.getTipo() : TipoMensaje.TEXTO
+    );
+    
+    Mensaje guardado = useCase.enviarMensaje(command);
+    return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(guardado));
+}
+```
+
+#### Get Conversation
+
+**GET** `/api/v1/mensajes/conversacion/{otroUsuarioId}`
+
+Automatically marks messages as read when retrieved:
+
+```java
+@GetMapping("/conversacion/{otroUsuarioId}")
+public ResponseEntity<?> obtenerConversacion(@PathVariable UUID otroUsuarioId) {
+    String emailActual = SecurityContextHolder.getContext()
+        .getAuthentication().getPrincipal();
+    
+    UserEntity usuario = userRepository.findByEmail(emailActual)
+        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+    
+    List<MensajeResponse> conversacion = useCase
+        .obtenerConversacion(usuario.getId(), otroUsuarioId)
+        .stream()
+        .map(this::toResponse)
+        .collect(Collectors.toList());
+    
+    return ResponseEntity.ok(conversacion);
+}
+```
+
+<Note>
+The backend automatically marks messages as read when a user retrieves the conversation via `repositoryPort.marcarMensajesComoLeidos(otroUsuarioId, usuarioActualId)`.
+</Note>
+
+#### Delete Conversation
+
+**DELETE** `/api/v1/mensajes/conversacion/{otroUsuarioId}`
+
+```java
+@DeleteMapping("/conversacion/{otroUsuarioId}")
+public ResponseEntity<?> borrarConversacion(@PathVariable UUID otroUsuarioId) {
+    String emailActual = SecurityContextHolder.getContext()
+        .getAuthentication().getPrincipal();
+    
+    UserEntity usuario = userRepository.findByEmail(emailActual)
+        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+    
+    useCase.borrarConversacion(usuario.getId(), otroUsuarioId);
+    return ResponseEntity.noContent().build();
+}
+```
+
+## Message Service Business Logic
+
+The message service handles special message types and triggers state changes:
+
+```java
+@Service
+public class MensajeService implements MensajeUseCase {
+    
+    @Override
+    @Transactional
+    public Mensaje enviarMensaje(EnviarMensajeCommand command) {
+        if (command.getContenido() == null || command.getContenido().trim().isEmpty()) {
+            throw new IllegalArgumentException("El mensaje no puede estar vacío.");
+        }
+        
+        // Handle special message types
+        if (command.getTipo() == TipoMensaje.PROPUESTA_PRECIO) {
+            actualizarSolicitudConPrecio(command);
+        } else if (command.getTipo() == TipoMensaje.TRABAJO_FINALIZADO) {
+            SolicitudContrato solicitud = solicitudRepositoryPort
+                .findById(command.getSolicitudId())
+                .orElseThrow();
+            solicitud.marcarComoTerminado();
+            solicitudRepositoryPort.save(solicitud);
+        } else if (command.getTipo() == TipoMensaje.SERVICIO_COMPLETADO) {
+            solicitudContratoUseCase.cambiarEstado(
+                new CambiarEstadoSolicitudCommand(
+                    command.getSolicitudId(), 
+                    EstadoSolicitud.COMPLETADO, 
+                    command.getRemitenteId()
+                )
+            );
+        }
+        
+        // Create and save the message
+        Mensaje nuevoMensaje = new Mensaje(
+            command.getRemitenteId(),
+            command.getReceptorId(),
+            command.getSolicitudId(),
+            command.getContenido(),
+            command.getTipo()
+        );
+        
+        return repositoryPort.save(nuevoMensaje);
+    }
+}
+```
+
+## UI Features
+
+### Chat Bubbles
+
+Messages display with different styles based on sender and type:
+
+- **My messages**: Purple background, aligned right
+- **Other messages**: White background, aligned left
+- **Special messages**: Yellow background (budget proposals, work completion)
+
+### Read Receipts
+
+Messages show delivery and read status:
+- Single checkmark (✓): Delivered
+- Double checkmark (✓✓): Read
+- Blue double checkmark: Read by recipient
+
+### Real-Time Updates
+
+The polling mechanism ensures:
+- New messages appear within 3 seconds
+- Read receipts update automatically
+- No manual refresh needed
+- Battery-efficient (stops when leaving screen)
+
+<Info>
+The polling automatically stops when the user navigates away from the chat screen, preventing unnecessary battery drain and network usage.
+</Info>
+
+## Integration with Other Features
+
+The messaging system is tightly integrated with:
+
+- **Budget Negotiation**: Special message bubbles for price proposals
+- **Task Management**: State changes trigger messages
+- **Virtual Wallet**: Payment confirmations appear in chat
+- **Rating System**: Post-completion ratings sent as messages
+
+See the [Budget Negotiation](/features/budget-negotiation) page for details on special message types.

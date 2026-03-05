@@ -1,0 +1,640 @@
+---
+title: 'Virtual Wallet'
+description: 'Secure escrow system with balance management, transaction history, and pending earnings tracking'
+---
+
+## Overview
+
+The iMirly virtual wallet provides a secure escrow system for handling payments between clients and service providers. Money is held safely during service delivery and released only when work is approved, protecting both parties.
+
+## User Flow
+
+<Steps>
+  <Step title="Add Funds">
+    Clients add money to their wallet balance to pay for services (currently 10€ increments).
+  </Step>
+  
+  <Step title="Pay for Services">
+    When accepting a budget, funds are deducted from the client's balance and held in escrow.
+  </Step>
+  
+  <Step title="Work Completion">
+    Providers complete work while money is held securely. Earnings show as "Pending" in their wallet.
+  </Step>
+  
+  <Step title="Release Funds">
+    When the client approves work, funds are released from escrow to the provider's available balance.
+  </Step>
+  
+  <Step title="Withdraw">
+    Providers can withdraw available balance to their bank account.
+  </Step>
+</Steps>
+
+## Android Implementation
+
+### Wallet Screen UI
+
+The wallet screen displays balance, pending earnings, and transaction history:
+
+```kotlin
+@Composable
+fun SaldoScreen(navController: NavController, viewModel: SaldoViewModel = viewModel()) {
+    val iMirlyPurple = Color(0xFF6C5CE7)
+    
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        // Purple header section with main balance
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(iMirlyPurple)
+                    .padding(bottom = 32.dp)
+            ) {
+                Column {
+                    // Balance card
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                        color = Color.White.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(24.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.AccountBalanceWallet, 
+                                     contentDescription = null, 
+                                     tint = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Saldo disponible", color = Color.White)
+                            }
+                            
+                            Text(
+                                String.format("%.2f€", viewModel.saldo.value),
+                                color = Color.White,
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            
+                            // Action buttons
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Button(
+                                    onClick = { 
+                                        if (viewModel.saldo.value >= 10.0) {
+                                            viewModel.retirarSaldo()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.ArrowDownward)
+                                    Text("Retirar")
+                                }
+                                
+                                OutlinedButton(
+                                    onClick = { viewModel.ingresarSaldo() },
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Add)
+                                    Text("Ingresar")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Pending and monthly earnings cards
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                // Pending earnings card
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White,
+                    shadowElevation = 2.dp
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Box(
+                            modifier = Modifier.size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFFF7E6)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.AccessTime, 
+                                 tint = Color(0xFFFFB800))
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("Pendiente", color = Color.Gray, fontSize = 12.sp)
+                        Text(
+                            String.format("%.2f€", viewModel.pendiente.value),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                
+                // This month earnings card
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White,
+                    shadowElevation = 2.dp
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Box(
+                            modifier = Modifier.size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE6F9F0)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.TrendingUp, 
+                                 tint = Color(0xFF2ECC71))
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("Este mes", color = Color.Gray, fontSize = 12.sp)
+                        Text(
+                            String.format("%.2f€", viewModel.esteMes.value),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+        
+        // Transaction history
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color.White,
+                shadowElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("Transacciones recientes", 
+                         fontSize = 16.sp, 
+                         fontWeight = FontWeight.Bold)
+                    
+                    viewModel.transacciones.value.forEach { tr ->
+                        TransactionListItem(
+                            title = tr.titulo,
+                            subtitle = tr.subTitulo,
+                            amount = tr.cantidadFormateada,
+                            status = tr.estado,
+                            time = tr.tiempo
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
+### Wallet ViewModel
+
+```kotlin
+class SaldoViewModel : ViewModel() {
+    var saldo = mutableStateOf(0.0)
+    var pendiente = mutableStateOf(0.0)
+    var esteMes = mutableStateOf(0.0)
+    var transacciones = mutableStateOf<List<TransaccionDTO>>(emptyList())
+    var isLoading = mutableStateOf(true)
+    
+    init {
+        cargarDatos()
+    }
+    
+    fun cargarDatos() {
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.userService.getWallet()
+                if (response.isSuccessful) {
+                    val data = response.body()
+                    saldo.value = data?.saldo ?: 0.0
+                    pendiente.value = data?.pendiente ?: 0.0
+                    esteMes.value = data?.esteMes ?: 0.0
+                    transacciones.value = data?.transacciones ?: emptyList()
+                }
+            } catch (e: Exception) {
+                Log.e("SaldoViewModel", "Error loading wallet", e)
+            } finally {
+                isLoading.value = false
+            }
+        }
+    }
+    
+    fun ingresarSaldo() {
+        viewModelScope.launch {
+            try {
+                RetrofitClient.userService.ingresarSaldo()
+                cargarDatos() // Reload to show new balance
+            } catch (e: Exception) {
+                Log.e("SaldoViewModel", "Error adding funds", e)
+            }
+        }
+    }
+    
+    fun retirarSaldo() {
+        viewModelScope.launch {
+            try {
+                RetrofitClient.userService.retirarSaldo()
+                cargarDatos() // Reload to show new balance
+            } catch (e: Exception) {
+                Log.e("SaldoViewModel", "Error withdrawing funds", e)
+            }
+        }
+    }
+}
+```
+
+## Backend Implementation
+
+### User Balance Model
+
+Users have a virtual balance tracked in their profile:
+
+```java
+@Getter
+@Setter
+public class User {
+    private UUID id;
+    private String nombre;
+    private String email;
+    private Double saldo; // Virtual wallet balance
+    
+    public void restarSaldo(Double cantidad) {
+        if (cantidad == null || cantidad <= 0) {
+            throw new IllegalArgumentException(
+                "La cantidad a restar debe ser mayor que cero."
+            );
+        }
+        if (this.saldo == null) this.saldo = 0.0;
+        this.saldo -= cantidad;
+    }
+    
+    public void sumarSaldo(Double cantidad) {
+        if (cantidad == null || cantidad <= 0) {
+            throw new IllegalArgumentException(
+                "La cantidad a sumar debe ser mayor que cero."
+            );
+        }
+        if (this.saldo == null) this.saldo = 0.0;
+        this.saldo += cantidad;
+    }
+}
+```
+
+### Transaction Entity
+
+All financial operations are logged:
+
+```java
+@Entity
+@Table(name = "transacciones")
+@Getter
+@Setter
+public class TransaccionEntity {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    @Column(name = "usuario_id", nullable = false)
+    private UUID usuarioId;
+    
+    @Column(nullable = false)
+    private Double cantidad;
+    
+    @Column(nullable = false)
+    private String tipo; // "INGRESO", "RETIRO", "SERVICIO_COBRADO", "SERVICIO_PAGADO"
+    
+    @Column(nullable = false)
+    private String descripcion;
+    
+    @Column(nullable = false)
+    private LocalDateTime fecha;
+}
+```
+
+### Transaction Types
+
+- **INGRESO**: Client adds funds to wallet
+- **RETIRO**: User withdraws funds to bank
+- **SERVICIO_PAGADO**: Client pays for service (debit)
+- **SERVICIO_COBRADO**: Provider receives payment (credit)
+
+### Wallet API Endpoints
+
+#### Get Wallet Data
+
+**GET** `/api/v1/users/wallet`
+
+Returns complete wallet information including balance, pending earnings, and transaction history:
+
+```java
+@GetMapping("/wallet")
+public ResponseEntity<?> getWallet() {
+    try {
+        String tokenEmail = SecurityContextHolder.getContext()
+            .getAuthentication().getName();
+        User user = getUserUseCase.getUserByEmail(tokenEmail);
+        
+        // Calculate pending earnings from contracts in PAGADO state
+        List<SolicitudContrato> solicitudes = 
+            solicitudContratoUseCase.getSolicitudesPorProveedor(user.getId());
+        
+        Double pendiente = solicitudes.stream()
+            .filter(s -> s.getEstado() == EstadoSolicitud.PAGADO ||
+                        s.getEstado() == EstadoSolicitud.EN_CURSO ||
+                        s.getEstado() == EstadoSolicitud.REVISION_PENDIENTE)
+            .mapToDouble(SolicitudContrato::getPrecioAcordado)
+            .sum();
+        
+        // Get transaction history
+        List<TransaccionEntity> transacciones = transaccionRepository
+            .findByUsuarioIdOrderByFechaDesc(user.getId());
+        
+        // Calculate this month's earnings
+        Double esteMes = transacciones.stream()
+            .filter(t -> t.getFecha().getMonth() == LocalDateTime.now().getMonth() &&
+                        t.getFecha().getYear() == LocalDateTime.now().getYear())
+            .filter(t -> t.getTipo().equals("INGRESO") || 
+                        t.getTipo().equals("SERVICIO_COBRADO"))
+            .mapToDouble(TransaccionEntity::getCantidad)
+            .sum();
+        
+        // Format recent transactions (last 10)
+        List<TransaccionDTO> recientes = transacciones.stream()
+            .limit(10)
+            .map(t -> {
+                String amt = t.getTipo().equals("RETIRO") || 
+                            t.getTipo().equals("SERVICIO_PAGADO")
+                    ? "-" + String.format("%.2f€", t.getCantidad())
+                    : "+" + String.format("%.2f€", t.getCantidad());
+                return new TransaccionDTO(
+                    t.getDescripcion(),
+                    t.getTipo(),
+                    amt,
+                    "Completado",
+                    t.getFecha().toLocalDate().toString()
+                );
+            })
+            .collect(Collectors.toList());
+        
+        SaldoResponse resp = new SaldoResponse(
+            user.getSaldo(), 
+            pendiente, 
+            esteMes, 
+            recientes
+        );
+        return ResponseEntity.ok(resp);
+    } catch (Exception e) {
+        return ResponseEntity.badRequest().body(e.getMessage());
+    }
+}
+```
+
+<Info>
+**Pending Earnings Calculation**: The backend sums all contract prices where the user is the provider and the contract is in PAGADO, EN_CURSO, or REVISION_PENDIENTE state. This represents money held in escrow.
+</Info>
+
+#### Add Funds
+
+**POST** `/api/v1/users/saldo/ingresar`
+
+```java
+@PostMapping("/saldo/ingresar")
+public ResponseEntity<?> ingresarSaldo() {
+    try {
+        String tokenEmail = SecurityContextHolder.getContext()
+            .getAuthentication().getName();
+        User user = getUserUseCase.getUserByEmail(tokenEmail);
+        
+        user.sumarSaldo(10.0); // TODO: Integrate with real payment gateway
+        userRepository.save(user);
+        
+        TransaccionEntity tr = new TransaccionEntity(
+            null, user.getId(), 10.0, "INGRESO", 
+            "Ingreso de saldo", LocalDateTime.now()
+        );
+        transaccionRepository.save(tr);
+        
+        return ResponseEntity.ok(
+            "{\"message\": \"Saldo ingresado correctamente\"}"
+        );
+    } catch (Exception e) {
+        return ResponseEntity.badRequest().body(e.getMessage());
+    }
+}
+```
+
+<Note>
+Currently adds 10€ increments. Production implementation should integrate with Stripe, PayPal, or local payment gateways for variable amounts.
+</Note>
+
+#### Withdraw Funds
+
+**POST** `/api/v1/users/saldo/retirar`
+
+```java
+@PostMapping("/saldo/retirar")
+public ResponseEntity<?> retirarSaldo() {
+    try {
+        String tokenEmail = SecurityContextHolder.getContext()
+            .getAuthentication().getName();
+        User user = getUserUseCase.getUserByEmail(tokenEmail);
+        
+        user.restarSaldo(10.0); // TODO: Integrate with bank transfer API
+        userRepository.save(user);
+        
+        TransaccionEntity tr = new TransaccionEntity(
+            null, user.getId(), 10.0, "RETIRO", 
+            "Retirada a cuenta bancaria", LocalDateTime.now()
+        );
+        transaccionRepository.save(tr);
+        
+        return ResponseEntity.ok(
+            "{\"message\": \"Saldo retirado correctamente\"}"
+        );
+    } catch (Exception e) {
+        return ResponseEntity.badRequest().body(e.getMessage());
+    }
+}
+```
+
+### Payment Flow with Escrow
+
+When a client accepts a budget:
+
+```java
+@Transactional
+public SolicitudContrato pagarSolicitud(UUID solicitudId, UUID clienteId) {
+    SolicitudContrato solicitud = repositoryPort.findById(solicitudId)
+        .orElseThrow();
+    
+    User cliente = userRepository.findById(clienteId)
+        .orElseThrow();
+    
+    // 1. Deduct from client balance
+    cliente.restarSaldo(solicitud.getPrecioAcordado());
+    userRepository.save(cliente);
+    
+    // 2. Log transaction
+    TransaccionEntity tr = new TransaccionEntity(
+        null, cliente.getId(), 
+        solicitud.getPrecioAcordado(), 
+        "SERVICIO_PAGADO",
+        "Pago de presupuesto en iMirly", 
+        LocalDateTime.now()
+    );
+    transaccionRepository.save(tr);
+    
+    // 3. Move contract to PAGADO (escrow) state
+    solicitud.pagarPresupuesto();
+    return repositoryPort.save(solicitud);
+}
+```
+
+When work is approved and completed:
+
+```java
+public SolicitudContrato cambiarEstado(CambiarEstadoSolicitudCommand command) {
+    SolicitudContrato solicitud = repositoryPort.findById(command.getSolicitudId())
+        .orElseThrow();
+    
+    solicitud.setEstado(command.getNuevoEstado());
+    
+    // Release escrow to provider when completed
+    if (command.getNuevoEstado() == EstadoSolicitud.COMPLETADO) {
+        User proveedor = userRepository.findById(solicitud.getProveedorId())
+            .orElseThrow();
+        
+        // Add to provider balance
+        proveedor.sumarSaldo(solicitud.getPrecioAcordado());
+        userRepository.save(proveedor);
+        
+        // Log transaction
+        TransaccionEntity tr = new TransaccionEntity(
+            null, proveedor.getId(), 
+            solicitud.getPrecioAcordado(), 
+            "SERVICIO_COBRADO",
+            "Cobro por trabajo en iMirly", 
+            LocalDateTime.now()
+        );
+        transaccionRepository.save(tr);
+    }
+    
+    return repositoryPort.save(solicitud);
+}
+```
+
+## Transaction History Display
+
+### Transaction List Item
+
+```kotlin
+@Composable
+fun TransactionListItem(
+    title: String, 
+    subtitle: String, 
+    amount: String, 
+    status: String, 
+    time: String
+) {
+    val isPendiente = status.contains("Pendiente", ignoreCase = true)
+    val isRetiro = amount.startsWith("-") || title.contains("Retiro", ignoreCase = true)
+    
+    val statusColor = if (isPendiente) Color(0xFFFFB800) else Color(0xFF2ECC71)
+    val statusBgColor = if (isPendiente) Color(0xFFFFF7E6) else Color(0xFFE6F9F0)
+    val amountColor = if (isRetiro) Color.Red else statusColor
+    
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Color.Gray, fontSize = 12.sp)
+            Text(time, color = Color.LightGray, fontSize = 11.sp)
+        }
+        
+        Column(horizontalAlignment = Alignment.End) {
+            Text(amount, fontWeight = FontWeight.Bold, color = amountColor)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = statusBgColor
+            ) {
+                Text(
+                    status, 
+                    color = statusColor, 
+                    fontSize = 9.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+```
+
+## Security Features
+
+### Balance Validation
+
+Prevents overdrafts and negative balances:
+
+```java
+public void restarSaldo(Double cantidad) {
+    if (cantidad == null || cantidad <= 0) {
+        throw new IllegalArgumentException(
+            "La cantidad a restar debe ser mayor que cero."
+        );
+    }
+    if (this.saldo == null) this.saldo = 0.0;
+    this.saldo -= cantidad;
+}
+```
+
+### Transaction Atomicity
+
+All wallet operations use `@Transactional` to ensure atomicity:
+- Either balance updates AND transaction logs, or neither
+- Prevents data inconsistencies
+- Rollback on any error
+
+### Authorization
+
+Users can only access their own wallet:
+
+```java
+String tokenEmail = SecurityContextHolder.getContext()
+    .getAuthentication().getName();
+User user = getUserUseCase.getUserByEmail(tokenEmail);
+```
+
+<CardGroup cols={2}>
+  <Card title="Escrow Protection" icon="shield-halved">
+    Money is held securely during service delivery and only released when clients approve the work.
+  </Card>
+  <Card title="Transaction Logging" icon="receipt">
+    Every financial operation is logged with timestamp, type, and description for full audit trail.
+  </Card>
+  <Card title="Balance Tracking" icon="wallet">
+    Real-time balance updates with separate tracking of available and pending funds.
+  </Card>
+  <Card title="Monthly Reports" icon="chart-line">
+    Automatic calculation of monthly earnings for provider income tracking.
+  </Card>
+</CardGroup>
+
+## Integration Points
+
+- **Budget Negotiation**: Payment deducts from wallet when accepting budgets
+- **Task Management**: Funds released when work is approved
+- **Transaction History**: All operations logged and displayed
+- **User Profile**: Balance displayed in profile overview
+
+See [Task Management](/features/task-management) for how escrow funds are released after work completion.

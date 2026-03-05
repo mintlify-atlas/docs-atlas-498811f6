@@ -1,0 +1,198 @@
+---
+title: 'Pay for Service'
+api: 'POST /api/v1/solicitudes/{id}/pagar'
+description: 'Process payment for a service request with escrow protection'
+---
+
+This endpoint processes payment for a service request that has a proposed price. The payment is held in escrow until the client validates the completed work, providing protection for both parties.
+
+## Authentication
+
+Requires JWT authentication. The client ID is automatically extracted from the security token to verify the user is authorized to pay for this request.
+
+## Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the solicitud to pay for
+</ParamField>
+
+## Request Body
+
+No request body required. The payment amount is determined by the `precioAcordado` field on the solicitud.
+
+## Payment Flow
+
+1. Professional proposes a price (status: `PENDIENTE_PAGO`)
+2. Client calls this endpoint to pay
+3. Money is deducted from client's wallet and held in escrow
+4. Status changes to `PAGADO`
+5. Professional completes the work
+6. Professional marks work as done (status: `REVISION_PENDIENTE`)
+7. Client validates the work quality
+8. If approved, money is released to professional (status: `COMPLETADO`)
+9. If rejected, client can request fixes (status returns to `PAGADO`)
+
+## Response
+
+Returns the updated solicitud object:
+
+<ResponseField name="id" type="string">
+  UUID of the solicitud
+</ResponseField>
+
+<ResponseField name="clienteId" type="string">
+  UUID of the client who made the payment
+</ResponseField>
+
+<ResponseField name="proveedorId" type="string">
+  UUID of the professional who will receive payment upon completion
+</ResponseField>
+
+<ResponseField name="anuncioId" type="string">
+  UUID of the listing
+</ResponseField>
+
+<ResponseField name="estado" type="string">
+  Will be `PAGADO` after successful payment
+</ResponseField>
+
+<ResponseField name="detallesSolicitud" type="string">
+  Request details
+</ResponseField>
+
+<ResponseField name="precioAcordado" type="number">
+  The amount that was paid and is now held in escrow
+</ResponseField>
+
+<ResponseField name="fechaCreacion" type="string">
+  Original creation timestamp
+</ResponseField>
+
+<ResponseField name="nombreProveedor" type="string">
+  Name of the professional
+</ResponseField>
+
+<ResponseField name="nombreCliente" type="string">
+  Name of the client
+</ResponseField>
+
+## Example Request
+
+```bash
+curl -X POST https://api.imirly.com/api/v1/solicitudes/987e6543-e21b-43d3-b654-426614174111/pagar \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json"
+```
+
+## Example Response
+
+```json
+{
+  "id": "987e6543-e21b-43d3-b654-426614174111",
+  "clienteId": "456e7890-e12b-34d5-c678-426614174222",
+  "proveedorId": "789e0123-e45b-67d8-e901-426614174333",
+  "anuncioId": "123e4567-e89b-12d3-a456-426614174000",
+  "estado": "PAGADO",
+  "detallesSolicitud": "Necesito un fontanero para reparar una fuga en el baño",
+  "precioAcordado": 85.50,
+  "fechaCreacion": "2026-03-05T10:30:00",
+  "nombreProveedor": "Juan García",
+  "nombreCliente": "María López"
+}
+```
+
+## Status Codes
+
+- `200 OK` - Payment processed successfully
+- `400 Bad Request` - Invalid payment attempt (wrong status, insufficient funds, etc.)
+- `401 Unauthorized` - Missing or invalid JWT token
+- `403 Forbidden` - User is not the client for this solicitud
+- `404 Not Found` - Solicitud not found
+- `500 Internal Server Error` - Server error during payment processing
+
+## Business Rules
+
+### Payment Requirements
+
+- Solicitud must be in `PENDIENTE_PAGO` status
+- Only the client who created the request can pay
+- Client must have sufficient funds in their wallet
+- `precioAcordado` must be set by the professional
+
+### Wallet Integration
+
+The payment system integrates with the user's wallet:
+
+1. Validates sufficient balance before processing
+2. Deducts amount from client's wallet
+3. Holds funds in escrow (not yet transferred to professional)
+4. Creates transaction record for audit trail
+
+### Escrow Protection
+
+The escrow system protects both parties:
+
+**For Clients:**
+- Money is held until work is validated
+- Can reject poor quality work
+- Funds returned if service not completed
+
+**For Professionals:**
+- Guaranteed payment upon completion
+- Protected from payment disputes after validation
+- Automatic release when client approves
+
+## Error Scenarios
+
+### Wrong Status
+
+```json
+{
+  "error": "Solo se puede pagar una solicitud pendiente de pago."
+}
+```
+
+This occurs when trying to pay a solicitud that is not in `PENDIENTE_PAGO` status.
+
+### Insufficient Funds
+
+```json
+{
+  "error": "Saldo insuficiente en la cartera"
+}
+```
+
+The client's wallet does not have enough funds to cover `precioAcordado`.
+
+### Not Authorized
+
+```json
+{
+  "error": "No estás autorizado para pagar esta solicitud"
+}
+```
+
+The authenticated user is not the client for this solicitud.
+
+## After Payment
+
+Once payment is successful:
+
+1. Professional receives notification
+2. Professional can begin work with payment guarantee
+3. Professional marks work complete: `PATCH /api/v1/solicitudes/{id}/estado` → `REVISION_PENDIENTE`
+4. Client validates work: `PATCH /api/v1/solicitudes/{id}/estado` → `COMPLETADO` or `PAGADO`
+5. If `COMPLETADO`, funds are released to professional's wallet
+
+## Related Endpoints
+
+- [Change Status](/api/contracts/change-status) - Update status after payment
+- [My Requests](/api/contracts/my-requests) - View your payment status
+- [Received Requests](/api/contracts/received-requests) - (Professional) See paid jobs
+
+## Implementation Reference
+
+The payment logic is implemented in:
+- Controller: `SolicitudContratoController.java:112-129`
+- Domain model: `SolicitudContrato.java:80-86`
+- Business rule: Only `PENDIENTE_PAGO` → `PAGADO` transitions allowed

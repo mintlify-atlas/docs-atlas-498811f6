@@ -1,0 +1,176 @@
+---
+title: 'Change Request Status'
+api: 'PATCH /api/v1/solicitudes/{id}/estado'
+description: 'Update the status of a service request'
+---
+
+This endpoint allows clients and professionals to change the status of a service request throughout its lifecycle. The allowed transitions depend on the current status and the user's role.
+
+## Authentication
+
+Requires JWT authentication. The user ID is automatically extracted from the security token to verify permissions.
+
+## Path Parameters
+
+<ParamField path="id" type="string" required>
+  UUID of the solicitud to update
+</ParamField>
+
+## Request Body
+
+<ParamField body="nuevoEstado" type="string" required>
+  The new status to set. Must be one of the valid status values:
+  
+  - `PENDIENTE` - Pending (initial state)
+  - `ACEPTADO` - Accepted by professional
+  - `EN_CURSO` - Work in progress
+  - `COMPLETADO` - Work completed and validated
+  - `RECHAZADO` - Rejected by professional
+  - `PENDIENTE_PAGO` - Price proposed, awaiting payment
+  - `PAGADO` - Payment made, money in escrow
+  - `REVISION_PENDIENTE` - Work done, awaiting client validation
+</ParamField>
+
+## Response
+
+Returns the updated solicitud object with all fields:
+
+<ResponseField name="id" type="string">
+  UUID of the solicitud
+</ResponseField>
+
+<ResponseField name="clienteId" type="string">
+  UUID of the client
+</ResponseField>
+
+<ResponseField name="proveedorId" type="string">
+  UUID of the professional
+</ResponseField>
+
+<ResponseField name="anuncioId" type="string">
+  UUID of the listing
+</ResponseField>
+
+<ResponseField name="estado" type="string">
+  Updated status value
+</ResponseField>
+
+<ResponseField name="detallesSolicitud" type="string">
+  Request details
+</ResponseField>
+
+<ResponseField name="precioAcordado" type="number">
+  Agreed price (if set)
+</ResponseField>
+
+<ResponseField name="fechaCreacion" type="string">
+  Creation timestamp
+</ResponseField>
+
+<ResponseField name="nombreProveedor" type="string">
+  Professional's name
+</ResponseField>
+
+<ResponseField name="nombreCliente" type="string">
+  Client's name
+</ResponseField>
+
+## Status Transitions
+
+### Valid Transitions
+
+The system enforces specific business rules for status changes:
+
+| From Status | To Status | Who Can Change | Notes |
+|-------------|-----------|----------------|-------|
+| PENDIENTE | ACEPTADO | Professional | Accept the request |
+| PENDIENTE | RECHAZADO | Professional | Reject the request |
+| ACEPTADO | PENDIENTE_PAGO | Professional | Propose a price |
+| PENDIENTE_PAGO | PAGADO | Client | Pay (via `/pagar` endpoint) |
+| PAGADO | REVISION_PENDIENTE | Professional | Mark work as done |
+| REVISION_PENDIENTE | COMPLETADO | Client | Validate good work |
+| REVISION_PENDIENTE | PAGADO | Client | Reject work, needs fixes |
+| EN_CURSO | COMPLETADO | Professional | Direct completion |
+
+### Invalid Transitions
+
+Attempting invalid transitions will result in a `400 Bad Request` error with a descriptive message.
+
+## Example Request - Accept Request
+
+```bash
+curl -X PATCH https://api.imirly.com/api/v1/solicitudes/987e6543-e21b-43d3-b654-426614174111/estado \
+  -H "Authorization: Bearer PROFESSIONAL_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nuevoEstado": "ACEPTADO"
+  }'
+```
+
+## Example Request - Propose Price
+
+```bash
+curl -X PATCH https://api.imirly.com/api/v1/solicitudes/987e6543-e21b-43d3-b654-426614174111/estado \
+  -H "Authorization: Bearer PROFESSIONAL_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nuevoEstado": "PENDIENTE_PAGO"
+  }'
+```
+
+## Example Request - Mark Work Complete
+
+```bash
+curl -X PATCH https://api.imirly.com/api/v1/solicitudes/987e6543-e21b-43d3-b654-426614174111/estado \
+  -H "Authorization: Bearer PROFESSIONAL_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nuevoEstado": "REVISION_PENDIENTE"
+  }'
+```
+
+## Example Request - Validate Work
+
+```bash
+curl -X PATCH https://api.imirly.com/api/v1/solicitudes/987e6543-e21b-43d3-b654-426614174111/estado \
+  -H "Authorization: Bearer CLIENT_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nuevoEstado": "COMPLETADO"
+  }'
+```
+
+## Example Response
+
+```json
+{
+  "id": "987e6543-e21b-43d3-b654-426614174111",
+  "clienteId": "456e7890-e12b-34d5-c678-426614174222",
+  "proveedorId": "789e0123-e45b-67d8-e901-426614174333",
+  "anuncioId": "123e4567-e89b-12d3-a456-426614174000",
+  "estado": "ACEPTADO",
+  "detallesSolicitud": "Necesito un fontanero para reparar una fuga en el baño",
+  "precioAcordado": null,
+  "fechaCreacion": "2026-03-05T10:30:00",
+  "nombreProveedor": "Juan García",
+  "nombreCliente": "María López"
+}
+```
+
+## Status Codes
+
+- `200 OK` - Status successfully updated
+- `400 Bad Request` - Invalid status transition or invalid status value
+- `401 Unauthorized` - Missing or invalid JWT token
+- `403 Forbidden` - User not authorized to change this solicitud's status
+- `404 Not Found` - Solicitud not found
+- `500 Internal Server Error` - Server error
+
+## Business Logic
+
+Status changes are validated in the domain layer (SolicitudContrato.java:36-86) to ensure proper workflow:
+
+- Only **PENDIENTE** requests can be accepted
+- Only **EN_CURSO** requests can be completed directly
+- Payment requires **PENDIENTE_PAGO** status
+- Work validation requires **REVISION_PENDIENTE** status

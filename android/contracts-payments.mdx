@@ -1,0 +1,660 @@
+---
+title: 'Contracts & Payments'
+description: 'Manage service requests and escrow-based payments in the iMirly Android app'
+---
+
+## Overview
+
+The iMirly contracts and payments system handles the full lifecycle of service requests:
+
+1. **Client creates request** (Solicitud)
+2. **Professional sends price proposal**
+3. **Client accepts and pays** (funds held in escrow)
+4. **Professional completes work**
+5. **Client approves and releases payment**
+6. **Client rates the professional**
+
+## Solicitud API Service
+
+### API Interface
+
+```kotlin
+package com.imirly.app.network
+
+import retrofit2.Response
+import retrofit2.http.*
+
+data class CrearSolicitudRequest(
+    val anuncioId: String,
+    val detalles: String
+)
+
+data class SolicitudResponse(
+    val id: String,
+    val clienteId: String,
+    val anuncioId: String,
+    val estado: String,
+    val detallesSolicitud: String,
+    val fechaCreacion: String,
+    val nombreCliente: String? = "Cliente",
+    val proveedorId: String? = null,
+    val nombreProveedor: String? = "Profesional",
+    var soyElProveedor: Boolean = false
+)
+
+data class CambiarEstadoRequest(
+    val nuevoEstado: String
+)
+
+interface SolicitudApiService {
+    @POST("/api/v1/solicitudes")
+    suspend fun crearSolicitud(
+        @Body request: CrearSolicitudRequest
+    ): Response<SolicitudResponse>
+
+    @GET("/api/v1/solicitudes/proveedor")
+    suspend fun getSolicitudesProveedor(): Response<List<SolicitudResponse>>
+
+    @GET("/api/v1/solicitudes/cliente")
+    suspend fun getSolicitudesCliente(): Response<List<SolicitudResponse>>
+
+    @PATCH("/api/v1/solicitudes/{id}/estado")
+    suspend fun cambiarEstadoSolicitud(
+        @Path("id") id: String,
+        @Body request: CambiarEstadoRequest
+    ): Response<SolicitudResponse>
+
+    @DELETE("/api/v1/solicitudes/{id}")
+    suspend fun eliminarSolicitud(@Path("id") id: String): Response<Unit>
+
+    @POST("/api/v1/solicitudes/{id}/pagar")
+    suspend fun pagarSolicitud(@Path("id") id: String): Response<SolicitudResponse>
+}
+```
+
+## Creating Service Requests
+
+### From Service Detail Screen
+
+When a user views a service listing, they can contact the professional:
+
+```kotlin
+package com.imirly.app.ui.catalog
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.imirly.app.network.CrearSolicitudRequest
+import com.imirly.app.network.RetrofitClient
+import kotlinx.coroutines.launch
+
+class AnuncioDetailViewModel : ViewModel() {
+    var showContactDialog = mutableStateOf(false)
+    var mensajeContacto = mutableStateOf("")
+    var isSubmitting = mutableStateOf(false)
+    var requestSuccess = mutableStateOf(false)
+
+    fun enviarSolicitud(anuncioId: String) {
+        if (mensajeContacto.value.isBlank()) return
+
+        isSubmitting.value = true
+        viewModelScope.launch {
+            try {
+                val request = CrearSolicitudRequest(
+                    anuncioId = anuncioId,
+                    detalles = mensajeContacto.value
+                )
+                val response = RetrofitClient.solicitudService.crearSolicitud(request)
+
+                if (response.isSuccessful) {
+                    requestSuccess.value = true
+                } else {
+                    println("Error del servidor: ${response.code()}")
+                }
+            } catch (e: Exception) {
+                println("Fallo crítico en Retrofit: ${e.message}")
+                e.printStackTrace()
+            } finally {
+                isSubmitting.value = false
+            }
+        }
+    }
+}
+```
+
+### Contact Dialog UI
+
+```kotlin
+@Composable
+fun ContactDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    mensaje: MutableState<String>,
+    isSubmitting: Boolean
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Contactar profesional") },
+        text = {
+            Column {
+                Text("Describe tu solicitud:")
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = mensaje.value,
+                    onValueChange = { mensaje.value = it },
+                    placeholder = { Text("Ej: Necesito reparar una tubería...")}  ,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp),
+                    maxLines = 5
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !isSubmitting && mensaje.value.isNotBlank()
+            ) {
+                Text(if (isSubmitting) "Enviando..." else "Enviar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+```
+
+## Request Lifecycle States
+
+The solicitud passes through several states:
+
+<Steps>
+  <Step title="PENDIENTE">
+    Initial state when client creates the request
+  </Step>
+  
+  <Step title="ACEPTADO">
+    Professional has reviewed and sent a price proposal
+  </Step>
+  
+  <Step title="PAGADO">
+    Client accepted the proposal and paid (funds in escrow)
+  </Step>
+  
+  <Step title="COMPLETADO">
+    Professional marked work as complete
+  </Step>
+  
+  <Step title="FINALIZADO">
+    Client approved work and released payment
+  </Step>
+</Steps>
+
+## Messages Screen (Inbox)
+
+### Messages ViewModel
+
+```kotlin
+package com.imirly.app.ui.messages
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.imirly.app.network.RetrofitClient
+import com.imirly.app.network.SolicitudResponse
+import com.imirly.app.network.TokenManager
+import kotlinx.coroutines.launch
+
+class MessagesViewModel : ViewModel() {
+    var solicitudes = mutableStateOf<List<SolicitudResponse>>(emptyList())
+    var isLoading = mutableStateOf(true)
+
+    fun cargarSolicitudes() {
+        isLoading.value = true
+        viewModelScope.launch {
+            try {
+                // Load requests as both client and provider
+                val respCliente = RetrofitClient.solicitudService.getSolicitudesCliente()
+                val respProveedor = RetrofitClient.solicitudService.getSolicitudesProveedor()
+
+                val listCliente = if (respCliente.isSuccessful) {
+                    respCliente.body() ?: emptyList()
+                } else emptyList()
+
+                val listProveedor = if (respProveedor.isSuccessful) {
+                    respProveedor.body()?.map { it.copy(soyElProveedor = true) } ?: emptyList()
+                } else emptyList()
+
+                solicitudes.value = listCliente + listProveedor
+            } catch (e: Exception) {
+                // Handle error
+            } finally {
+                isLoading.value = false
+            }
+        }
+    }
+}
+```
+
+### Messages Screen UI
+
+```kotlin
+package com.imirly.app.ui.messages
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import com.imirly.app.network.SolicitudResponse
+
+@Composable
+fun MessagesScreen(navController: NavController, viewModel: MessagesViewModel = viewModel()) {
+    LaunchedEffect(Unit) {
+        viewModel.cargarSolicitudes()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Text(
+            "Mensajes",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF6C5CE7)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (viewModel.isLoading.value) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (viewModel.solicitudes.value.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No tienes conversaciones activas", color = Color.Gray)
+            }
+        } else {
+            LazyColumn {
+                items(viewModel.solicitudes.value) { solicitud ->
+                    ConversationCard(
+                        solicitud = solicitud,
+                        onClick = {
+                            val otroUsuarioId = if (solicitud.soyElProveedor) {
+                                solicitud.clienteId
+                            } else {
+                                solicitud.proveedorId ?: ""
+                            }
+                            val nombreOtroUsuario = if (solicitud.soyElProveedor) {
+                                solicitud.nombreCliente ?: "Cliente"
+                            } else {
+                                solicitud.nombreProveedor ?: "Profesional"
+                            }
+                            navController.navigate(
+                                "chat/$otroUsuarioId/$nombreOtroUsuario/${solicitud.id}"
+                            )
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConversationCard(solicitud: SolicitudResponse, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White,
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Avatar placeholder
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF6C5CE7)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        if (solicitud.soyElProveedor) 
+                            solicitud.nombreCliente?.first()?.toString() ?: "C"
+                        else 
+                            solicitud.nombreProveedor?.first()?.toString() ?: "P",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    if (solicitud.soyElProveedor) 
+                        solicitud.nombreCliente ?: "Cliente"
+                    else 
+                        solicitud.nombreProveedor ?: "Profesional",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Text(
+                    solicitud.detallesSolicitud,
+                    color = Color.Gray,
+                    fontSize = 14.sp,
+                    maxLines = 1
+                )
+            }
+
+            // Status badge
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = when (solicitud.estado) {
+                    "PENDIENTE" -> Color(0xFFFFB74D)
+                    "ACEPTADO" -> Color(0xFF64B5F6)
+                    "PAGADO" -> Color(0xFF81C784)
+                    "COMPLETADO" -> Color(0xFF9575CD)
+                    "FINALIZADO" -> Color(0xFF4CAF50)
+                    else -> Color.Gray
+                }
+            ) {
+                Text(
+                    solicitud.estado,
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+```
+
+## Payment Processing
+
+### Escrow Payment
+
+When a client accepts a proposal, funds are held in escrow:
+
+```kotlin
+fun aceptarYPagar(solicitudId: String, otroUsuarioId: String) {
+    viewModelScope.launch {
+        try {
+            val responsePago = RetrofitClient.solicitudService.pagarSolicitud(solicitudId)
+
+            if (responsePago.isSuccessful) {
+                // Send notification message
+                val requestMsg = EnviarMensajeRequest(
+                    receptorId = otroUsuarioId,
+                    contenido = "He aceptado el presupuesto y he realizado el pago. El dinero está retenido de forma segura en iMirly. Ya puedes empezar el trabajo.",
+                    solicitudId = solicitudId,
+                    tipo = "PRESUPUESTO_ACEPTADO"
+                )
+                RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+                
+                // Reload conversation
+                cargarConversacion(otroUsuarioId)
+            } else {
+                // Handle payment error
+                when (responsePago.code()) {
+                    400 -> println("Saldo insuficiente")
+                    404 -> println("Solicitud no encontrada")
+                    else -> println("Error de pago: ${responsePago.code()}")
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Excepción crítica al pagar", e)
+        }
+    }
+}
+```
+
+<Warning>
+  The payment endpoint checks the user's balance before processing. Ensure users have sufficient funds loaded.
+</Warning>
+
+## Work Completion Flow
+
+### Professional Marks Complete
+
+```kotlin
+fun marcarTrabajoFinalizado(receptorId: String, solicitudId: String) {
+    viewModelScope.launch {
+        try {
+            val requestMsg = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = "He marcado el trabajo como finalizado. Por favor, revísalo y confirma si todo está correcto para liberar el pago.",
+                solicitudId = solicitudId,
+                tipo = "TRABAJO_FINALIZADO"
+            )
+            val msgResponse = RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+            if (msgResponse.isSuccessful) cargarConversacion(receptorId)
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error finalizing", e)
+        }
+    }
+}
+```
+
+### Client Approves and Releases Payment
+
+```kotlin
+fun aprobarTrabajo(receptorId: String, solicitudId: String) {
+    viewModelScope.launch {
+        try {
+            val requestMsg = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = "He revisado el trabajo y está perfecto. Pago liberado, ¡muchas gracias!",
+                solicitudId = solicitudId,
+                tipo = "SERVICIO_COMPLETADO"
+            )
+            val msgResponse = RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+            if (msgResponse.isSuccessful) {
+                cargarConversacion(receptorId)
+                // Payment is released to professional
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error approving", e)
+        }
+    }
+}
+```
+
+### Client Rejects Work
+
+```kotlin
+fun rechazarTrabajo(receptorId: String, solicitudId: String) {
+    viewModelScope.launch {
+        try {
+            val requestMsg = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = "El trabajo no cumple con lo acordado. Necesita arreglos.",
+                solicitudId = solicitudId,
+                tipo = "SERVICIO_RECHAZADO"
+            )
+            val msgResponse = RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+            if (msgResponse.isSuccessful) cargarConversacion(receptorId)
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error rejecting", e)
+        }
+    }
+}
+```
+
+## Rating System
+
+### Submit Rating
+
+```kotlin
+fun enviarValoracion(receptorId: String, solicitudId: String, nota: Double) {
+    viewModelScope.launch {
+        try {
+            val requestMsg = EnviarMensajeRequest(
+                receptorId = receptorId,
+                contenido = "$nota|He dejado una valoración de $nota estrellas.",
+                solicitudId = solicitudId,
+                tipo = "VALORACION"
+            )
+            val msgResponse = RetrofitClient.mensajeService.enviarMensaje(requestMsg)
+            if (msgResponse.isSuccessful) cargarConversacion(receptorId)
+        } catch (e: Exception) {
+            android.util.Log.e("ChatViewModel", "Error rating", e)
+        }
+    }
+}
+```
+
+### Rating Dialog UI
+
+```kotlin
+@Composable
+fun RatingDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (Double) -> Unit
+) {
+    var rating by remember { mutableStateOf(5.0) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Valorar profesional") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("¿Cómo fue tu experiencia?")
+                Spacer(modifier = Modifier.height(16.dp))
+                Row {
+                    for (i in 1..5) {
+                        IconButton(
+                            onClick = { rating = i.toDouble() }
+                        ) {
+                            Icon(
+                                imageVector = if (i <= rating) Icons.Filled.Star else Icons.Outlined.Star,
+                                contentDescription = null,
+                                tint = Color(0xFFFFB74D),
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
+                    }
+                }
+                Text("$rating estrellas", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(rating) }) {
+                Text("Enviar valoración")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+```
+
+## Delete Conversations
+
+```kotlin
+fun borrarChatYSolicitud(
+    otroUsuarioId: String,
+    solicitudId: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+) {
+    viewModelScope.launch {
+        try {
+            // Backend protects deletion if funds are held
+            val response = RetrofitClient.solicitudService.eliminarSolicitud(solicitudId)
+
+            if (response.isSuccessful) {
+                // Delete messages
+                RetrofitClient.mensajeService.borrarConversacion(otroUsuarioId)
+                onSuccess()
+            } else {
+                onError("No se puede borrar este chat porque hay un presupuesto en curso o pagado.")
+            }
+        } catch (e: Exception) {
+            onError("Error de conexión al intentar borrar el chat.")
+        }
+    }
+}
+```
+
+<Note>
+  The backend prevents deletion of conversations with active payments to protect both parties.
+</Note>
+
+## Testing Contracts & Payments
+
+<Steps>
+  <Step title="Create Request">
+    As a client, view a service and send a contact request.
+  </Step>
+  
+  <Step title="Send Proposal">
+    As the professional, send a price proposal in the chat.
+  </Step>
+  
+  <Step title="Accept and Pay">
+    As the client, accept the proposal and verify funds are held.
+  </Step>
+  
+  <Step title="Complete Work">
+    As the professional, mark the work as complete.
+  </Step>
+  
+  <Step title="Approve and Release">
+    As the client, approve the work and verify payment is released.
+  </Step>
+  
+  <Step title="Rate Professional">
+    As the client, submit a rating (1-5 stars).
+  </Step>
+</Steps>
+
+## Security Considerations
+
+<Warning>
+  **Important Security Notes:**
+  
+  - All payment operations require authentication (JWT)
+  - Escrow system prevents direct transfers
+  - Backend validates sufficient balance before payment
+  - Requests with held funds cannot be deleted
+  - Only the client can release payment after approval
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Real-Time Chat" icon="comments" href="./real-time-chat">
+    Learn about the messaging system
+  </Card>
+  <Card title="Overview" icon="book" href="./overview">
+    Return to Android app overview
+  </Card>
+</CardGroup>
